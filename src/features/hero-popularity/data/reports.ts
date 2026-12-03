@@ -15,8 +15,9 @@ function isTrack(value: unknown): value is string | null {
 }
 
 export function parseReports(source: unknown, knownHeroes: ReadonlySet<string>): Report[] {
-  if (typeof source !== "object" || source === null || !("heroIds" in source) || !("reports" in source)) {
-    throw new Error("Missing popularity snapshot");
+  if (typeof source !== "object" || source === null || Object.keys(source).length !== 2 ||
+      !("heroIds" in source) || !("reports" in source)) {
+    throw new Error("Invalid popularity snapshot shape");
   }
 
   const heroIds: unknown = source.heroIds;

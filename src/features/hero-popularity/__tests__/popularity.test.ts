@@ -108,7 +108,8 @@ test("rejects malformed roster snapshots before they reach the screen", () => {
     { mode: "campaign", chapter: 64, level: 21, track: null, count: 2, heroes: heroIds },
   ]);
   const invalid = [
-    null, { heroIds, reports: [] }, { heroIds: [...heroIds, "unknown"], reports: [] },
+    null, { heroIds, reports: [] },
+    { heroIds, reports: [["campaign", 64, 21, null, 2, roster]], sourceMessage: "private fixture" }, { heroIds: [...heroIds, "unknown"], reports: [] },
     { heroIds: [...heroIds, "alice"], reports: [] },
     ...[
       ["?", 64, 21, null, 2, roster], ["campaign", null, 21, null, 2, roster],

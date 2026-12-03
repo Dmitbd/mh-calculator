@@ -1,5 +1,5 @@
-import { Fragment, memo, useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 
 import { getHeroById, heroRoles } from "@/features/game-data/heroes";
 import { AppImage } from "@/shared/ui/AppImage";
@@ -19,6 +19,7 @@ import {
 } from "../model/popularity";
 
 const wideLayoutMinWidth = 1024;
+const rowsPerWindow = 24;
 const number = new Intl.NumberFormat("ru");
 const levelForms = new Intl.PluralRules("ru");
 const modes = { campaign: "Кампания", other: "Другое" } as const;
@@ -271,8 +272,50 @@ const RankingCard = memo(function RankingCard({
   return <View testID={testID} style={style}>{content}</View>;
 });
 
-export function PopularityContent() {
-  const wide = useWindowDimensions().width >= wideLayoutMinWidth;
+function LineupWindow({
+  first, estimatedHeight, renderRows, getScrollRoot,
+}: {
+  first: boolean;
+  estimatedHeight: number;
+  renderRows: () => ReactNode;
+  getScrollRoot: () => Element | null;
+}) {
+  const element = useRef<View>(null);
+  const measuredHeight = useRef<number | null>(null);
+  const [visible, setVisible] = useState(first);
+
+  useEffect(() => {
+    if (first) return;
+    // React Native Web attaches the View ref to its host DOM element.
+    const node = element.current as unknown as HTMLElement;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true);
+      } else if (!node.contains(node.ownerDocument.activeElement)) {
+        measuredHeight.current = node.offsetHeight;
+        setVisible(false);
+      }
+    }, { root: getScrollRoot(), rootMargin: "1000px 0px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [first, getScrollRoot]);
+
+  return (
+    <View ref={element} style={visible ? styles.entries : { height: measuredHeight.current ?? estimatedHeight }}>
+      {visible && renderRows()}
+    </View>
+  );
+}
+
+export function PopularityContent({ onRevealDetails, headerHeight, getScrollRoot }: {
+  onRevealDetails: (offset: number) => void;
+  headerHeight: number;
+  getScrollRoot: () => Element | null;
+}) {
+  const { width, height } = useWindowDimensions();
+  const wide = width >= wideLayoutMinWidth;
+  const sidebar = useRef<View>(null);
+  const workspaceOffset = useRef(0);
   const [mode, setMode] = useState<ModeFilter>("campaign");
   const [view, setView] = useState<keyof typeof views>("heroes");
   const [lineupSize, setLineupSize] = useState<keyof typeof lineupSizes>("teams");
@@ -308,7 +351,15 @@ export function PopularityContent() {
     (wide ? matching[0]?.row : undefined);
   const selectRow = useCallback((key: string) => {
     setSelectedKey((previous) => !wide && previous === key ? null : key);
-  }, [wide]);
+    if (wide) {
+      const target = sidebar.current;
+      target?.measureInWindow((_x, y) => {
+        if (y >= headerHeight && y < height) return;
+        onRevealDetails(workspaceOffset.current);
+        if (Platform.OS === "web") (target as unknown as HTMLElement).focus({ preventScroll: true });
+      });
+    }
+  }, [wide, headerHeight, height, onRevealDetails]);
 
   const applyRange = () => {
     const result = parseRange(from, to);
@@ -337,6 +388,16 @@ export function PopularityContent() {
     />
   );
   const itemWith = kind === "heroes" ? "этим героем" : "этим составом";
+  const renderRow = ({ row, rank }: (typeof matching)[number]) => (
+    <Fragment key={row.key}>
+      <RankingCard row={row} rank={rank} wide={wide} selected={selected?.key === row.key} onSelect={selectRow} />
+      {!wide && selected?.key === row.key && detail}
+    </Fragment>
+  );
+  const windowLineups = kind !== "heroes" && matching.length > rowsPerWindow &&
+    Platform.OS === "web" && typeof IntersectionObserver !== "undefined";
+  // Estimate the space of unvisited groups until the browser measures their cards.
+  const estimatedRowHeight = width < 410 ? (kind === "teams" ? 270 : 200) : 150;
 
   return (
     <>
@@ -396,7 +457,10 @@ export function PopularityContent() {
         <Text style={styles.notice}>В выборке меньше 20 проходок. Рейтинг может сильно меняться от нескольких новых боёв.</Text>
       )}
 
-      <View style={[styles.workspace, wide && styles.workspaceWide]}>
+      <View
+        style={[styles.workspace, wide && styles.workspaceWide]}
+        onLayout={({ nativeEvent }) => { workspaceOffset.current = nativeEvent.layout.y; }}
+      >
         <View style={[styles.panel, styles.ranking]} testID="popularity-ranking">
           <Choices options={views} value={view} onChange={(next) => { setView(next); setSelectedKey(null); }} />
           {view === "heroes" ? (
@@ -428,13 +492,19 @@ export function PopularityContent() {
           </Text>
           {kind === "teams" && <Text style={styles.caption}>В пятёрках учитывается набор героев без позиций.</Text>}
           {kind === "cores" && <Text style={styles.caption}>Тройка может повторяться в разных пятёрках. Позиции героев не учитываются.</Text>}
-          <View style={styles.entries}>
-            {matching.map(({ row, rank }) => (
-              <Fragment key={row.key}>
-                <RankingCard row={row} rank={rank} wide={wide} selected={selected?.key === row.key} onSelect={selectRow} />
-                {!wide && selected?.key === row.key && detail}
-              </Fragment>
-            ))}
+          <View style={styles.entries} key={windowLineups ? JSON.stringify([mode, range, kind, sort, query]) : undefined}>
+            {windowLineups ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
+              const start = index * rowsPerWindow;
+              const windowRows = matching.slice(start, start + rowsPerWindow);
+              return (
+                <LineupWindow key={start}
+                  first={start === 0}
+                  getScrollRoot={getScrollRoot}
+                  estimatedHeight={windowRows.length * estimatedRowHeight}
+                  renderRows={() => windowRows.map(renderRow)}
+                />
+              );
+            }) : matching.map(renderRow)}
           </View>
           {matching.length === 0 && (
             <Text style={styles.copy}>
@@ -443,7 +513,7 @@ export function PopularityContent() {
           )}
         </View>
 
-        {wide && detail && <View style={styles.sidebar}>{detail}</View>}
+        {wide && detail && <View ref={sidebar} tabIndex={-1} style={styles.sidebar}>{detail}</View>}
       </View>
     </>
   );

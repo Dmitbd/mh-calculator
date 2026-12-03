@@ -1,3 +1,11 @@
+jest.mock("react-native/Libraries/Components/View/View", () => {
+  const { createElement, forwardRef } = jest.requireActual<typeof import("react")>("react");
+  return {
+    __esModule: true,
+    default: forwardRef((props: object, ref) => createElement("View", { ...props, ref })),
+  };
+});
+
 jest.mock("expo-router", () => ({ router: { canGoBack: () => false, replace: jest.fn() } }));
 
 jest.mock("../screens/loadPopularityContent", () => ({
@@ -6,20 +14,22 @@ jest.mock("../screens/loadPopularityContent", () => ({
   ),
 }));
 
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within, type RenderOptions } from "@testing-library/react-native";
+import { Dimensions, Platform, ScrollView } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import HeroPopularityScreen from "../screens/HeroPopularityScreen";
 import { loadPopularityContent } from "../screens/loadPopularityContent";
 
-function renderScreen() {
-  render(
+function renderScreen(options?: RenderOptions) {
+  return render(
     <SafeAreaProvider initialMetrics={{
       frame: { x: 0, y: 0, width: 375, height: 812 },
       insets: { top: 0, right: 0, bottom: 0, left: 0 },
     }}>
       <HeroPopularityScreen />
     </SafeAreaProvider>,
+    options,
   );
 }
 
@@ -154,4 +164,61 @@ test("shows role filters only for heroes and ranks within the selected role", as
   expect(roles.getByRole("button", { name: "Маг", selected: true })).toBeTruthy();
   fireEvent.press(roles.getByRole("button", { name: "Все роли" }));
   expect(card("susanoo")).toBeTruthy();
+});
+
+test("renders and removes additional lineups in response to the browser viewport", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "web");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
+  const observers: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
+  class ViewportObserver {
+    constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) {
+      observers.push(callback);
+    }
+    observe() {}
+    disconnect() {}
+  }
+  Object.defineProperty(globalThis, "IntersectionObserver", { configurable: true, value: ViewportObserver });
+  const mounted = renderScreen({ createNodeMock: () => ({
+    ownerDocument: { activeElement: null },
+    offsetHeight: 4800,
+    contains: () => false,
+  }) });
+  try {
+    await screen.findByText("Популярность по проходкам");
+    fireEvent.press(screen.getByRole("button", { name: "Построения" }));
+    const ranking = within(screen.getByTestId("popularity-ranking"));
+    expect(ranking.queryByText("25", { exact: true })).toBeNull();
+    act(() => observers[0]([{ isIntersecting: true }]));
+    expect(ranking.getByText("25", { exact: true })).toBeTruthy();
+    act(() => observers[0]([{ isIntersecting: false }]));
+    expect(ranking.queryByText("25", { exact: true })).toBeNull();
+  } finally {
+    mounted.unmount();
+    platform.restore();
+    if (original) Object.defineProperty(globalThis, "IntersectionObserver", original);
+    else Reflect.deleteProperty(globalThis, "IntersectionObserver");
+  }
+});
+
+test("selects a lower-ranked hero and reveals the offscreen desktop details", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "web");
+  const window = Dimensions.get("window");
+  Dimensions.set({ window: { ...window, width: 1105 }, screen: Dimensions.get("screen") });
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+  const mounted = renderScreen({ createNodeMock: () => ({
+    measureInWindow: (callback: (x: number, y: number) => void) => callback(0, -800),
+    focus: () => {},
+  }) });
+  try {
+    await screen.findByText("Популярность по проходкам");
+    fireEvent(screen.getByTestId("popularity-ranking"), "layout", { nativeEvent: { layout: { y: 320 } } });
+    fireEvent.press(screen.getByRole("button", { name: /^Один$/ }));
+    expect(within(screen.getByTestId("popularity-detail")).getByText("Один")).toBeTruthy();
+    expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
+  } finally {
+    mounted.unmount();
+    Dimensions.set({ window, screen: Dimensions.get("screen") });
+    scrollTo.mockRestore();
+    platform.restore();
+  }
 });

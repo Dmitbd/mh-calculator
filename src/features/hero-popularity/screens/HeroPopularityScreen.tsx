@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -8,7 +8,11 @@ import { loadPopularityContent } from "./loadPopularityContent";
 
 export default function HeroPopularityScreen() {
   const { top, bottom, left, right } = useSafeAreaInsets();
-  const [Content, setContent] = useState<ComponentType | null>(null);
+  const scroll = useRef<ScrollView>(null);
+  const headerHeight = SCREEN_HEADER_HEIGHT + top;
+  const getScrollRoot = useCallback(() => (scroll.current?.getNativeScrollRef() as unknown as Element) ?? null, []);
+  const revealDetails = useCallback((y: number) => scroll.current?.scrollTo({ y, animated: false }), []);
+  const [Content, setContent] = useState<Awaited<ReturnType<typeof loadPopularityContent>> | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -25,11 +29,14 @@ export default function HeroPopularityScreen() {
     <View style={[styles.screen, { paddingLeft: left, paddingRight: right }]}>
       <ScreenHeader title="Рейтинг героев" />
       <ScrollView
+        ref={scroll}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: SCREEN_HEADER_HEIGHT + top + 16, paddingBottom: bottom + 24 }}
+        contentContainerStyle={{ paddingTop: headerHeight + 16, paddingBottom: bottom + 24 }}
       >
         <View style={styles.content}>
-          {Content ? <Content /> : (
+          {Content ? (
+            <Content onRevealDetails={revealDetails} headerHeight={headerHeight} getScrollRoot={getScrollRoot} />
+          ) : (
             <View style={styles.message}>
               <Text accessibilityRole={error ? "alert" : undefined} accessibilityLiveRegion="polite" style={styles.text}>
                 {error ? "Не удалось загрузить рейтинг." : "Загружаем рейтинг…"}

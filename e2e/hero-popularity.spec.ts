@@ -127,14 +127,56 @@ test("uses one scrolling page and explicit card details on a narrow desktop", as
   await expect(ranking.getByRole("button", { name: "Показать ещё" })).toHaveCount(0);
 });
 
-test("shows all campaign lineups and cores without a load-more action", async ({ page }) => {
+test("scrolls to the final constructions without rendering the full list at once", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/mh-calculator/hero-popularity");
   const ranking = page.getByTestId("popularity-ranking");
   await ranking.getByRole("button", { name: "Построения" }).click();
-  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(1133);
+  const cards = ranking.getByTestId(/^popularity-item-/);
+  await expect(cards.first()).toBeVisible();
+  expect(await cards.count()).toBeLessThan(150);
+  await cards.first().getByRole("button", { name: /^Инфо/ }).focus();
+  for (let rank = 1; rank < 24; rank += 1) await page.keyboard.press("Tab");
+  const nextInfo = cards.filter({ has: page.getByText("25", { exact: true }) })
+    .getByRole("button", { name: /^Инфо/ });
+  await expect(nextInfo).toBeAttached();
+  await page.keyboard.press("Tab");
+  await expect(nextInfo).toBeFocused();
+
   await ranking.getByRole("button", { name: "По 3" }).click();
-  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(2343);
+  await expect(cards.first().getByTestId("popularity-member")).toHaveCount(3);
+  expect(await cards.count()).toBeLessThan(150);
   await expect(ranking.getByRole("button", { name: "Показать ещё" })).toHaveCount(0);
+
+  await ranking.evaluate(node => node.scrollIntoView({ block: "end" }));
+  const last = ranking.getByText("2343", { exact: true });
+  await expect(last).toBeAttached();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  expect(await cards.count()).toBeLessThan(150);
+
   await page.getByRole("button", { name: "Другое" }).click();
-  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(746);
+  await expect(page.getByText(/Данные о других режимах неполные/)).toBeVisible();
+  await expect(cards.first()).toBeVisible();
+  await ranking.evaluate(node => node.scrollIntoView({ block: "end" }));
+  await expect(ranking.getByText("746", { exact: true })).toBeAttached();
+});
+
+test("reveals the desktop breakdown when a lower-ranked hero is selected", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 280 });
+  await page.goto("/mh-calculator/hero-popularity");
+  const from = page.getByLabel("От этапа");
+  const apply = page.getByRole("button", { name: "Применить" });
+  await from.fill("64-21");
+  await page.getByLabel("До этапа").fill("64-21");
+  await apply.click();
+  await expect(page.getByText(/В выборке меньше 20 проходок/)).toBeVisible();
+  await from.fill("invalid");
+  await apply.click();
+  const last = page.getByTestId("popularity-ranking").getByTestId(/^popularity-item-/).last();
+  await last.scrollIntoViewIfNeeded();
+  const detailTitle = page.getByRole("heading", { name: "Где используют" });
+  await expect(detailTitle).not.toBeInViewport();
+  await last.press("Enter");
+  await expect(detailTitle).toBeInViewport();
 });
