@@ -133,7 +133,6 @@ function UsageLine({ label, hits, total }: { label?: string; hits: number; total
 }
 
 function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: string[] }) {
-  const [expandedChapter, setExpandedChapter] = useState<number | null>(null);
   const chapters = useMemo(() => getCampaignChapters(selection, heroes), [selection, heroes]);
   const member = heroes.length === 1 ? "героем" : "составом";
 
@@ -142,46 +141,28 @@ function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: 
       <Text accessibilityRole="header" style={styles.subheading}>По главам</Text>
       <Text style={styles.caption}>Боёв с {member} / всего.</Text>
       <View style={styles.chapters} testID="popularity-chapters">
-        {chapters.map(({ chapter, levels, hits, total, repeats }) => {
-          const expanded = chapter === expandedChapter;
-          const action = expanded ? "Скрыть повторы" : "Показать повторы";
-          return (
-            <View key={chapter} style={styles.chapter} testID={`popularity-chapter-${chapter}`}>
-              <View style={styles.chapterHeader}>
-                <View style={styles.chapterMetadata}>
-                  <Text style={styles.chapterTitle}>Глава {chapter}</Text>
-                  <Text style={styles.caption}>{formatLevelCount(levels.length)}</Text>
-                </View>
-                {repeats.length > 0 && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`${action} главы ${chapter}`}
-                    aria-expanded={expanded}
-                    onPress={() => setExpandedChapter(expanded ? null : chapter)}
-                    style={[styles.choice, styles.chapterButton, expanded && styles.activeChoice]}
-                  >
-                    <Text style={[styles.choiceText, styles.activeChoiceText]}>{action}</Text>
-                    <View style={[styles.chevron, expanded && styles.chevronUp]} />
-                  </Pressable>
-                )}
-              </View>
-              <UsageLine hits={hits} total={total} />
-              <View style={styles.levels}>
-                {levels.map((level) => (
-                  <Text key={level} style={styles.level}>{chapter}–{level}</Text>
+        {chapters.map(({ chapter, levels, hits, total, repeats }) => (
+          <View key={chapter} style={styles.chapter} testID={`popularity-chapter-${chapter}`}>
+            <View style={styles.chapterMetadata}>
+              <Text style={styles.chapterTitle}>Глава {chapter}</Text>
+              <Text style={styles.caption}>{formatLevelCount(levels.length)}</Text>
+            </View>
+            <UsageLine hits={hits} total={total} />
+            <View style={styles.levels} testID="popularity-chapter-levels">
+              {levels.map((level) => (
+                <Text key={level} style={styles.level}>{chapter}–{level}</Text>
+              ))}
+            </View>
+            {repeats.length > 0 && (
+              <View style={styles.repeatedLevels} testID={`popularity-level-frequency-${chapter}`}>
+                <Text style={styles.caption}>Уровни по числу повторных проходок</Text>
+                {repeats.map(({ level, hits: levelHits, total: levelTotal }) => (
+                  <UsageLine key={level} label={`${chapter}–${level}`} hits={levelHits} total={levelTotal} />
                 ))}
               </View>
-              {expanded && (
-                <View style={styles.repeatedLevels} testID={`popularity-level-frequency-${chapter}`}>
-                  <Text style={styles.caption}>Уровни по числу повторных проходок</Text>
-                  {repeats.map(({ level, hits: levelHits, total: levelTotal }) => (
-                    <UsageLine key={level} label={`${chapter}–${level}`} hits={levelHits} total={levelTotal} />
-                  ))}
-                </View>
-              )}
-            </View>
-          );
-        })}
+            )}
+          </View>
+        ))}
       </View>
     </>
   );
@@ -204,22 +185,27 @@ function OtherModes({ selection, heroes }: { selection: Report[]; heroes: string
 }
 
 function Breakdown({
-  row, selection, mode,
+  row, selection, mode, showSummary,
 }: {
   row: RankingRow;
   selection: Report[];
   mode: ModeFilter;
+  showSummary: boolean;
 }) {
   return (
     <View style={[styles.panel, styles.detail]} testID="popularity-detail">
-      <Text accessibilityRole="header" style={styles.eyebrow}>Где используют</Text>
-      <View style={styles.detailTitle}>
-        <Roster ids={row.heroes} detail />
-      </View>
-      <View style={styles.metricStrip}>
-        <Metric label="Использовался" value={formatCount(row.reports)} />
-        <Metric label="Пройденные уровни" value={formatCount(row.stages)} />
-      </View>
+      {showSummary && (
+        <>
+          <Text accessibilityRole="header" style={styles.eyebrow}>Где используют</Text>
+          <View style={styles.detailTitle}>
+            <Roster ids={row.heroes} detail />
+          </View>
+          <View style={styles.metricStrip}>
+            <Metric label="Использовался" value={formatCount(row.reports)} />
+            <Metric label="Пройденные уровни" value={formatCount(row.stages)} />
+          </View>
+        </>
+      )}
       {mode === "campaign" ? (
         <CampaignChapters selection={selection} heroes={row.heroes} />
       ) : (
@@ -254,7 +240,7 @@ const RankingCard = memo(function RankingCard({
             accessibilityLabel={`Инфо — ${name}`}
             aria-expanded={selected}
             onPress={() => onSelect(row.key)}
-            style={[styles.choice, styles.chapterButton, selected && styles.activeChoice]}
+            style={[styles.choice, styles.infoButton, selected && styles.activeChoice]}
           >
             <Text style={[styles.choiceText, styles.activeChoiceText]}>Инфо</Text>
             <View style={[styles.chevron, selected && styles.chevronUp]} />
@@ -355,6 +341,7 @@ export function PopularityContent() {
       row={selected}
       selection={selection}
       mode={mode}
+      showSummary={wide}
     />
   );
   const itemWith = kind === "heroes" ? "этим героем" : "этим составом";
@@ -534,10 +521,9 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 13, color: muted, fontWeight: "700" },
   chapters: { gap: 6 },
   chapter: { borderWidth: 1, borderColor: line, borderRadius: 10, padding: 8, gap: 8, backgroundColor: "#fffdf9" },
-  chapterHeader: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 7 },
   chapterMetadata: { gap: 2 },
   chapterTitle: { fontSize: 14, fontWeight: "800", color: ink },
-  chapterButton: { flexDirection: "row", gap: 7, borderColor: "#bd9177" },
+  infoButton: { flexDirection: "row", gap: 7, borderColor: "#bd9177" },
   chevron: { width: 7, height: 7, borderRightWidth: 1.5, borderBottomWidth: 1.5, borderColor: accent, transform: [{ rotate: "45deg" }] },
   chevronUp: { transform: [{ rotate: "225deg" }] },
   levels: { flexDirection: "row", flexWrap: "wrap", gap: 4 },

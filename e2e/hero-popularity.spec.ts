@@ -16,26 +16,25 @@ test("opens ranking from Home and filters the mobile campaign", async ({ page })
   await expect(page.getByTestId("popularity-detail")).toHaveCount(0);
   await ranking.getByTestId("popularity-item-susanoo").getByRole("button", { name: "Инфо — Сусаноо" }).click();
   const detail = page.getByTestId("popularity-detail");
+  await expect(detail.getByText("Сусаноо", { exact: true })).toHaveCount(0);
+  await expect(detail.getByText("4 564", { exact: true })).toHaveCount(0);
+  await expect(detail.getByText("1 732", { exact: true })).toHaveCount(0);
   const chapter69 = detail.getByTestId("popularity-chapter-69");
   await expect(chapter69.getByText("29 уровней", { exact: true })).toBeVisible();
   await expect(chapter69.getByText("39 / 172", { exact: true })).toBeVisible();
   await expect(chapter69.getByText("69–4", { exact: true })).toBeVisible();
-  await expect(chapter69.getByTestId("popularity-level-frequency-69")).toHaveCount(0);
-  await chapter69.getByRole("button", { name: "Показать повторы главы 69" }).click();
+  await expect(chapter69.getByRole("button")).toHaveCount(0);
   const frequency = chapter69.getByTestId("popularity-level-frequency-69");
   await expect(frequency.getByText("69–1", { exact: true })).toBeVisible();
   await expect(frequency.getByText("2 / 2", { exact: true })).toBeVisible();
   await expect(frequency.getByText("69–4", { exact: true })).toHaveCount(0);
-  await chapter69.getByRole("button", { name: "Скрыть повторы главы 69" }).click();
-  await expect(frequency).toHaveCount(0);
-  await expect(chapter69.getByText("69–4", { exact: true })).toBeVisible();
   const chapter64 = detail.getByTestId("popularity-chapter-64");
   await page.getByLabel("От этапа").fill("64-21");
   await page.getByLabel("До этапа").fill("64-21");
   await page.getByRole("button", { name: "Применить" }).click();
   await expect(ranking.getByTestId("popularity-item-susanoo").getByText("5", { exact: true })).toBeVisible();
   await expect(chapter64.getByText("1 уровень", { exact: true })).toBeVisible();
-  await expect(chapter64.getByText("64–21", { exact: true })).toHaveCount(1);
+  await expect(chapter64.getByTestId("popularity-chapter-levels").getByText("64–21", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Другое" }).click();
   await expect(page.getByLabel("От этапа")).toHaveCount(0);
   await expect(page.getByText(/Данные о других режимах неполные/)).toBeVisible();
@@ -45,6 +44,7 @@ test("opens ranking from Home and filters the mobile campaign", async ({ page })
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByTestId("popularity-detail")).toBeVisible();
   await expect(page.getByText("По режимам")).toBeVisible();
+  await expect(detail.getByText("Исида", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -62,6 +62,9 @@ test("switches between hero roles and lineup sizes and places names under portra
   await roles.getByRole("button", { name: "Поддержка" }).click();
   await expect(ranking.getByTestId("popularity-item-susanoo")).toHaveCount(0);
   await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
+  await page.getByLabel("От этапа").fill("51-19");
+  await page.getByLabel("До этапа").fill("51-19");
+  await page.getByRole("button", { name: "Применить" }).click();
   await ranking.getByRole("button", { name: "Построения" }).click();
   await expect(roles).toHaveCount(0);
   const sizes = page.getByTestId("popularity-sizes");
@@ -71,7 +74,7 @@ test("switches between hero roles and lineup sizes and places names under portra
   await expect(firstLineup.getByTestId("popularity-member")).toHaveCount(3);
   const firstMember = firstLineup.getByTestId("popularity-member").first();
   const portrait = await firstMember.getByTestId("popularity-member-icon").boundingBox();
-  const name = await firstMember.getByText("Ода Нобунага", { exact: true }).boundingBox();
+  const name = await firstMember.getByText("Аполлон", { exact: true }).boundingBox();
   expect(portrait).not.toBeNull();
   expect(name).not.toBeNull();
   if (portrait && name) expect(name.y).toBeGreaterThanOrEqual(portrait.y + portrait.height);
@@ -82,6 +85,7 @@ test("switches between hero roles and lineup sizes and places names under portra
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await ranking.getByRole("button", { name: "Герои" }).click();
   await expect(sizes).toHaveCount(0);
+  await page.getByRole("button", { name: "Сбросить" }).click();
   await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
   await expect(ranking.getByTestId("popularity-item-susanoo")).toHaveCount(0);
 });
@@ -104,7 +108,7 @@ test("uses one scrolling page and explicit card details on a narrow desktop", as
   await expect(detail).toBeVisible();
   expect(await card.evaluate(node => node.nextElementSibling?.getAttribute("data-testid"))).toBe("popularity-detail");
   const chapters = detail.getByTestId("popularity-chapters");
-  await expect(chapters.getByTestId(/^popularity-chapter-/)).toHaveCount(37);
+  await expect(chapters.getByTestId(/^popularity-chapter-[0-9]+$/)).toHaveCount(37);
   expect(await chapters.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
   await card.getByRole("button", { name: "Инфо — Сусаноо" }).click();
   await expect(detail).toHaveCount(0);
