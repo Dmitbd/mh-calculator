@@ -43,16 +43,11 @@ function UsageLine({ label, hits, total }: { label?: string; hits: number; total
   );
 }
 
-function ChapterCard({ item, side, reserveLevels }: {
+function ChapterCard({ item, side }: {
   item: Chapter;
   side?: Side;
-  reserveLevels: number;
 }) {
   const { chapter, levels, hits, total } = item;
-  const [levelWidth, setLevelWidth] = useState(0);
-  const columns = Math.max(1, Math.floor((levelWidth + stageGap) / (stageWidth + stageGap)));
-  const rows = Math.ceil(reserveLevels / columns);
-  const minimumHeight = levelWidth > 0 && rows > 0 ? rows * (stageHeight + stageGap) - stageGap : undefined;
 
   return (
     <View style={styles.chapter} accessibilityLiveRegion="polite" aria-live="polite" testID={`popularity-chapter-${chapter}`}>
@@ -62,11 +57,7 @@ function ChapterCard({ item, side, reserveLevels }: {
         <Text style={styles.caption}>{formatQuantity(levels.length, "уровень", "уровня", "уровней")}</Text>
       </View>
       <UsageLine hits={hits} total={total} />
-      <View
-        style={[styles.levels, { minHeight: minimumHeight }]}
-        onLayout={({ nativeEvent }) => setLevelWidth(nativeEvent.layout.width)}
-        testID="popularity-chapter-levels"
-      >
+      <View style={styles.levels} testID="popularity-chapter-levels">
         {levels.map((level) => <Text key={level} style={styles.level}>{chapter}–{level}</Text>)}
       </View>
     </View>
@@ -81,7 +72,6 @@ function CampaignChapters({ chapters, layout, withMember }: { chapters: Chapter[
     ?? chapters.find((item) => item !== chapter);
   if (!chapter) return null;
   const rightChapter = layout === "desktop" ? comparison : undefined;
-  const reserveLevels = layout === "phone" ? 0 : Math.max(...chapters.map(({ levels }) => levels.length));
 
   function chooseChapter(next: number) {
     if (target === "right" && rightChapter) {
@@ -132,8 +122,8 @@ function CampaignChapters({ chapters, layout, withMember }: { chapters: Chapter[
       </View>
       <Text style={styles.caption}>Боёв с {withMember} / всего.</Text>
       <View style={rightChapter ? styles.comparison : styles.chapterList} testID="popularity-selected-chapters">
-        <ChapterCard item={chapter} reserveLevels={reserveLevels} side={rightChapter ? "left" : undefined} />
-        {rightChapter && <ChapterCard item={rightChapter} reserveLevels={reserveLevels} side="right" />}
+        <ChapterCard item={chapter} side={rightChapter ? "left" : undefined} />
+        {rightChapter && <ChapterCard item={rightChapter} side="right" />}
       </View>
     </View>
   );

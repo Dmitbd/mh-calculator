@@ -149,17 +149,17 @@ for (const width of [320, 360, 768, 1024, 1440]) {
   });
 }
 
-test("switches chapter on tablet without moving the next row and compares two chapters on desktop", async ({ page }) => {
+test("switches chapter on tablet without moving the grid and compares two chapters on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 });
   await page.goto("/mh-calculator/hero-popularity");
   await info(page, "Сусаноо").click();
   const detail = page.getByTestId("popularity-detail");
   await expect(detail.getByTestId("popularity-chapter-69").getByText("69–4", { exact: true })).toBeVisible();
-  const nextRow = ranking(page).getByTestId("popularity-item-iset");
-  const before = (await bounds(nextRow)).y;
+  const grid = detail.getByTestId("popularity-chapter-options");
+  const before = await bounds(grid);
   await detail.getByRole("button", { name: "Глава 68" }).click();
   await expect(detail.getByText("68–60", { exact: true })).toBeVisible();
-  expect((await bounds(nextRow)).y).toBeCloseTo(before, 0);
+  expect(await bounds(grid)).toEqual(before);
 
   await page.setViewportSize({ width: 1280, height: 900 });
   const rightChapter = detail.getByRole("button", { name: "Справа", exact: true });
@@ -207,8 +207,14 @@ for (const width of [320, 871, 1440]) {
     const firstChapter = grid.getByRole("button", { name: "Глава 3", exact: true });
     await firstChapter.click();
     await expect(firstChapter).toHaveAttribute("aria-pressed", "true");
-    await expect(detail.getByTestId("popularity-chapter-3").getByText("3–46", { exact: true })).toBeVisible();
+    const shortChapter = detail.getByTestId("popularity-chapter-3");
+    const level = shortChapter.getByText("3–46", { exact: true });
+    await expect(level).toBeVisible();
+    expect((await bounds(shortChapter)).bottom - (await bounds(level)).bottom).toBeLessThanOrEqual(10);
     expect(await geometry()).toEqual(before);
+    if (width === 1440) {
+      expect((await bounds(shortChapter)).height).toBeLessThan((await bounds(detail.getByTestId("popularity-chapter-69"))).height);
+    }
   });
 }
 
