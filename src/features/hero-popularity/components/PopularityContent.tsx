@@ -398,12 +398,7 @@ export function PopularityContent() {
 
       <View style={[styles.workspace, wide && styles.workspaceWide]}>
         <View style={[styles.panel, styles.ranking]} testID="popularity-ranking">
-          <View style={styles.rankingToolbar}>
-            <Choices options={views} value={view} onChange={(next) => { setView(next); setSelectedKey(null); }} />
-            <View testID="popularity-sort">
-              <Choices options={sorts} value={sort} onChange={setSort} />
-            </View>
-          </View>
+          <Choices options={views} value={view} onChange={(next) => { setView(next); setSelectedKey(null); }} />
           {view === "heroes" ? (
             <View testID="popularity-roles">
               <Choices options={roles} value={role} onChange={(next) => { setRole(next); setSelectedKey(null); }} />
@@ -413,6 +408,9 @@ export function PopularityContent() {
               <Choices options={lineupSizes} value={lineupSize} onChange={(next) => { setLineupSize(next); setSelectedKey(null); }} />
             </View>
           )}
+          <View testID="popularity-sort">
+            <Choices options={sorts} value={sort} onChange={setSort} />
+          </View>
           <TextInput
             accessibilityLabel="Поиск по героям"
             autoCorrect={false}
@@ -482,9 +480,8 @@ const styles = StyleSheet.create({
   metricValue: { fontSize: 21, lineHeight: 25, fontWeight: "800", color: ink, fontVariant: ["tabular-nums"] },
   workspace: { gap: 14 },
   workspaceWide: { flexDirection: "row", alignItems: "flex-start" },
-  sidebar: { width: 384, maxWidth: "42%" },
+  sidebar: { flex: 1.1, minWidth: 0 },
   ranking: { flex: 1, minWidth: 0 },
-  rankingToolbar: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" },
   entries: { gap: 6 },
   entry: { gap: 6, padding: 9, borderRadius: 11, borderWidth: 1, borderColor: line, backgroundColor: "#fffdf9" },
   selectedEntry: { borderColor: accent, backgroundColor: "#f8ecdf" },

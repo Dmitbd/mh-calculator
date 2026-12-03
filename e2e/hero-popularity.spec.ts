@@ -56,7 +56,11 @@ test("switches between hero roles and lineup sizes and places names under portra
   const sort = await ranking.getByTestId("popularity-sort").boundingBox();
   const search = await ranking.getByLabel("Поиск по героям").boundingBox();
   const panel = await ranking.boundingBox();
+  const roleFilter = await ranking.getByTestId("popularity-roles").boundingBox();
+  const detail = await page.getByTestId("popularity-detail").boundingBox();
+  expect(roleFilter && sort && roleFilter.y + roleFilter.height <= sort.y).toBe(true);
   expect(sort && search && sort.y + sort.height <= search.y).toBe(true);
+  expect(panel && detail && Math.abs(panel.width - detail.width) <= 40).toBe(true);
   expect(search && panel && search.width >= panel.width - 36).toBe(true);
   await expect(page.getByText("Проходки в выборке", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/По опубликованным победным боям|Обе границы включены/)).toHaveCount(0);
