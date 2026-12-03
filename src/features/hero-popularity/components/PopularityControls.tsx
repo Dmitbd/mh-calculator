@@ -3,16 +3,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, Vi
 
 import { parseRange, type StageRange } from "../model/popularity";
 
-export const colors = {
-  ink: "#39291f",
-  muted: "#655645",
-  accent: "#8b3e22",
-  line: "#d9caba",
-  surface: "#fffaf2",
-  field: "#fffdf9",
-  selected: "#f6e5d8",
-  detail: "#f8ecdf",
-} as const;
+import { colors } from "./popularityColors";
 
 export type Option<T extends string> = { value: T; label: string };
 export type StageBounds = { from: string; to: string };
@@ -206,12 +197,14 @@ export function PopularityFilters({
 
 const webSelect: CSSProperties = {
   appearance: "none",
+  colorScheme: "dark",
   display: "block",
   width: "100%",
   minWidth: 0,
   height: 44,
   boxSizing: "border-box",
-  border: `1px solid ${colors.line}`,
+  border: `1px solid ${colors.controlBorder}`,
+  outlineColor: colors.accent,
   borderRadius: 8,
   background: colors.field,
   padding: "0 30px 0 8px",
@@ -228,14 +221,14 @@ const styles = StyleSheet.create({
   chevronUp: { transform: [{ rotate: "225deg" }] },
   selectWrapper: { minWidth: 0, position: "relative" },
   selectChevron: { position: "absolute", right: 8, top: 14 },
-  nativeSelect: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5, minHeight: 44, paddingHorizontal: 8, borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.field },
+  nativeSelect: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 5, minHeight: 44, paddingHorizontal: 8, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: 8, backgroundColor: colors.field },
   selectText: { color: colors.ink, fontSize: 14, flexShrink: 1 },
   modal: { flex: 1, backgroundColor: "#140d0b70", justifyContent: "center", padding: 16 },
   dialog: { alignSelf: "center", width: "100%", maxWidth: 320, maxHeight: "85%", borderRadius: 12, padding: 12, gap: 4, backgroundColor: colors.surface },
   options: { flexGrow: 0, flexShrink: 1 },
   option: { minHeight: 44, paddingHorizontal: 8, borderRadius: 8, justifyContent: "center" },
   selected: { backgroundColor: colors.selected },
-  filterPanel: { position: "absolute", top: "100%", marginTop: 6, zIndex: 2, elevation: 3, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.line, padding: 10, gap: 6, boxShadow: "0 6px 12px rgba(57, 41, 31, 0.18)" },
+  filterPanel: { position: "absolute", top: "100%", marginTop: 6, zIndex: 2, elevation: 3, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.controlBorder, padding: 10, gap: 6, boxShadow: "0 6px 16px rgba(0, 0, 0, 0.5)" },
   filterPanelFull: { left: 0, right: 0 },
   filterPanelWide: { right: 0, width: 332 },
   filterPanelNarrow: { paddingHorizontal: 7 },
@@ -247,14 +240,14 @@ const styles = StyleSheet.create({
   stages: { flexDirection: "row", gap: 8 },
   stagesOnly: { marginLeft: "auto" },
   label: { fontSize: 12, lineHeight: 16, fontWeight: "700", color: colors.ink },
-  stageInput: { width: 76, height: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.field, color: colors.ink, paddingHorizontal: 7, fontSize: 16, fontVariant: ["tabular-nums"] },
+  stageInput: { width: 76, height: 44, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: 8, backgroundColor: colors.field, color: colors.ink, paddingHorizontal: 7, fontSize: 16, fontVariant: ["tabular-nums"] },
   stageInputNarrow: { width: 66 },
   stageInputSmall: { width: 64, paddingHorizontal: 5 },
   hint: { fontSize: 12, lineHeight: 16, color: colors.muted },
-  error: { fontSize: 13, lineHeight: 18, color: colors.accent },
+  error: { fontSize: 13, lineHeight: 18, color: colors.warning },
   actions: { flexDirection: "row", alignSelf: "flex-end", width: 216, maxWidth: "100%", gap: 8, marginTop: 2 },
-  secondary: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 8, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 6, backgroundColor: colors.field },
+  secondary: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 8, borderWidth: 1, borderColor: colors.controlBorder, paddingHorizontal: 6, backgroundColor: colors.field },
   primary: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 8, paddingHorizontal: 6, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.accent },
   buttonText: { color: colors.ink, fontWeight: "700", fontSize: 13 },
-  primaryText: { color: colors.surface, fontWeight: "800", fontSize: 13 },
+  primaryText: { color: colors.screen, fontWeight: "800", fontSize: 13 },
 });

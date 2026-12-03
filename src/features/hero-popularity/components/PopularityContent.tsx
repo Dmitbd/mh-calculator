@@ -9,7 +9,8 @@ import {
   allStages, filterReports, getRanking, type ModeFilter, type RankingRow, type RankingSort, type StageRange,
 } from "../model/popularity";
 import { PopularityBreakdown, type RankingLayout } from "./PopularityBreakdown";
-import { Chevron, colors, PopularityFilters, PopularitySelect, type Option, type StageBounds } from "./PopularityControls";
+import { Chevron, PopularityFilters, PopularitySelect, type Option, type StageBounds } from "./PopularityControls";
+import { colors } from "./popularityColors";
 
 const rowsPerWindow = 24;
 const numbers = new Intl.NumberFormat("ru");
@@ -451,19 +452,19 @@ const styles = StyleSheet.create({
   nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
   size: { width: 76 },
   choices: { flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: colors.detail, borderRadius: 9, padding: 2 },
-  choice: { alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 8, paddingHorizontal: 7, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.field },
+  choice: { alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 8, paddingHorizontal: 7, borderWidth: 1, borderColor: colors.controlBorder, backgroundColor: colors.field },
   activeChoice: { borderColor: colors.accent, backgroundColor: colors.selected },
   choiceText: { color: colors.ink, fontWeight: "700", fontSize: 13 },
   searchBar: { flexDirection: "row", alignItems: "center", gap: 8 },
   searchBarWide: { flex: 1, maxWidth: 410 },
-  search: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.field, color: colors.ink, paddingHorizontal: 9, paddingVertical: 6, fontSize: 16 },
+  search: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: 8, backgroundColor: colors.field, color: colors.ink, paddingHorizontal: 9, paddingVertical: 6, fontSize: 16 },
   filterButton: { flexDirection: "row", gap: 4 },
   results: { minHeight: 215 },
   stackedResults: { minHeight: 252 },
   context: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 5, marginTop: 2 },
   scope: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, minHeight: 44 },
   chip: { flexDirection: "row", gap: 5 },
-  notice: { color: "#6f3618", backgroundColor: "#f7e7d6", padding: 6, borderRadius: 6, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  notice: { color: colors.warning, backgroundColor: colors.selected, padding: 6, borderRadius: 6, fontSize: 12, lineHeight: 17, marginTop: 4 },
   columns: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 1, borderBottomWidth: 1, borderColor: colors.line },
   columnLabel: { fontSize: 12, lineHeight: 16, color: colors.muted, fontWeight: "600" },
   itemColumn: { flex: 1, minWidth: 0 },

@@ -62,6 +62,24 @@ test("opens ranking from Home and preserves the campaign range across modes", as
   expect(errors).toEqual([]);
 });
 
+test("uses the dark calculator palette across the ranking, filters and details", async ({ page }) => {
+  await page.goto("/mh-calculator/hero-popularity");
+  await expect(page.getByTestId("popularity-scroll").locator("..")).toHaveCSS("background-color", "rgb(20, 13, 11)");
+  await expect(ranking(page)).toHaveCSS("background-color", "rgb(42, 22, 14)");
+  await filterButton(page).click();
+  await expect(panel(page)).toHaveCSS("background-color", "rgb(42, 22, 14)");
+  const role = panel(page).getByRole("combobox", { name: "Роль" });
+  await expect(role).toHaveCSS("color-scheme", "dark");
+  await expect(role).toHaveCSS("background-color", "rgb(32, 18, 13)");
+  await expect(panel(page).getByLabel("От этапа")).toHaveCSS("color", "rgb(255, 243, 209)");
+  const apply = panel(page).getByRole("button", { name: "Применить" });
+  await expect(apply).toHaveCSS("background-color", "rgb(240, 195, 106)");
+  await expect(apply.getByText("Применить")).toHaveCSS("color", "rgb(20, 13, 11)");
+  await page.keyboard.press("Escape");
+  await info(page, "Сусаноо").click();
+  await expect(page.getByTestId("popularity-detail")).toHaveCSS("background-color", "rgb(36, 22, 16)");
+});
+
 for (const width of [320, 360, 768, 1024, 1440]) {
   test(`keeps filter controls aligned and preserves the table and scroll at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });

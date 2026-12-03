@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ScreenHeader, SCREEN_HEADER_HEIGHT } from "@/shared/ui/ScreenHeader";
 
+import { colors } from "../components/popularityColors";
 import { loadPopularityContent } from "./loadPopularityContent";
 
 export default function HeroPopularityScreen() {
@@ -58,9 +59,9 @@ export default function HeroPopularityScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f4efe6" },
+  screen: { flex: 1, backgroundColor: colors.screen },
   content: { alignSelf: "center", width: "100%", maxWidth: 1240, gap: 12, paddingHorizontal: 12 },
   message: { padding: 16, gap: 10 },
-  text: { fontSize: 16, color: "#39291f" },
-  retry: { alignSelf: "flex-start", paddingVertical: 8, color: "#8b3e22", fontWeight: "700" },
+  text: { fontSize: 16, color: colors.ink },
+  retry: { alignSelf: "flex-start", paddingVertical: 8, color: colors.accent, fontWeight: "700" },
 });

@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ModeFilter, RankingRow, Report } from "../model/popularity";
 import { getCampaignChapters, getModeBreakdown } from "../model/popularity";
-import { Chevron, colors, PopularitySelect } from "./PopularityControls";
+import { Chevron, PopularitySelect } from "./PopularityControls";
+import { colors } from "./popularityColors";
 
 export type RankingLayout = "phone" | "tablet" | "desktop";
 
@@ -216,7 +217,7 @@ const styles = StyleSheet.create({
   tabletChapter: { flex: 1, minWidth: 0 },
   chapterNavigation: { width: 140, gap: 4 },
   chapterLink: { minHeight: 44, padding: 5, borderWidth: 1, borderColor: "transparent", borderRadius: 8, justifyContent: "center" },
-  currentChapter: { backgroundColor: colors.field, borderColor: colors.line },
+  currentChapter: { backgroundColor: colors.selected, borderColor: colors.controlBorder },
   chapter: { flex: 1, minWidth: 0, borderTopWidth: 1, borderColor: colors.line, paddingTop: 4, gap: 4 },
   chapterHeader: { minHeight: 20, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5 },
   chapterToggle: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: 4 },
@@ -226,8 +227,8 @@ const styles = StyleSheet.create({
   levels: { flexDirection: "row", flexWrap: "wrap", gap: stageGap },
   level: { backgroundColor: colors.field, color: colors.ink, borderRadius: 4, width: stageWidth, height: stageHeight, lineHeight: stageHeight, textAlign: "center", fontSize: 12, fontVariant: ["tabular-nums"] },
   usage: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 20 },
-  track: { height: 6, minWidth: 0, flexGrow: 1, backgroundColor: "#e8d9c7", borderRadius: 5, overflow: "hidden" },
-  fill: { height: 6, borderRadius: 5, backgroundColor: "#a45334" },
+  track: { height: 6, minWidth: 0, flexGrow: 1, backgroundColor: colors.line, borderRadius: 5, overflow: "hidden" },
+  fill: { height: 6, borderRadius: 5, backgroundColor: colors.accent },
   modeLabel: { width: 88, fontSize: 13, color: colors.muted },
   count: { minWidth: 65, textAlign: "right", color: colors.accent, fontWeight: "700", fontSize: 13, fontVariant: ["tabular-nums"] },
 });
