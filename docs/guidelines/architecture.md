@@ -14,6 +14,7 @@ Production import boundaries are enforced by `npm run architecture:check`. An in
 - `src/features/auth/` MUST own the reusable administrative session/claim contract; consumers use only its public `index.ts` API.
 - `src/features/builds/` MUST contain reusable build presentation components and build UI types shared by admin and user-facing build screens.
 - `src/features/builds/data/` MUST own the public hero-build bootstrap/snapshot transport, generated published-build fallback, typed database schema and build-specific Supabase client adapter.
+- `src/features/hero-popularity/` owns its route content, calculations, and anonymized aggregate snapshot. Route navigation loads the snapshot with the feature content.
 - `src/features/game-data/` MUST contain local read-only game catalogs and pure helpers around those catalogs, including divinity level costs.
 - `src/shared/` MUST contain reusable UI and library code with no game-domain knowledge; its Supabase factory is generic and database contracts remain feature-owned.
 - `src/types/` MUST be reserved for ambient or truly global types.

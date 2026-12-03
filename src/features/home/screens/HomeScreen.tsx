@@ -72,6 +72,15 @@ export default function HomeScreen() {
           </Link>
         </View>
 
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Аналитика</Text>
+          <Link href="/hero-popularity" asChild>
+            <Pressable style={styles.button}>
+              <Text style={styles.buttonText}>Рейтинг героев</Text>
+            </Pressable>
+          </Link>
+        </View>
+
         <View style={styles.divider} />
 
         <Link href="/admin/branch-builder" asChild>

@@ -51,6 +51,7 @@ const expectedRouteEntries = [
   "weekly-rivalry/tower-of-babel/manual",
   "weekly-rivalry/zodiac-map",
   "weekly-rivalry/zodiac-map/manual",
+  "hero-popularity",
   "heroes/index",
   "heroes/[heroId]",
   "admin/branch-builder",

@@ -79,6 +79,11 @@ test("renders calculator and build entry points", () => {
       screenHeader: "Билды героев",
     },
     {
+      href: "/hero-popularity",
+      buttonText: "Рейтинг героев",
+      screenHeader: "Рейтинг героев",
+    },
+    {
       href: "/admin/branch-builder",
       buttonText: "Builder",
       screenHeader: "Builder",

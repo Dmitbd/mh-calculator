@@ -51,6 +51,7 @@ export default function RootLayout() {
           name="weekly-rivalry/zodiac-map/manual"
           options={{ headerShown: false }}
         />
+        <Stack.Screen name="hero-popularity" options={{ headerShown: false }} />
         <Stack.Screen name="heroes/index" options={{ headerShown: false }} />
         <Stack.Screen name="heroes/[heroId]" options={{ headerShown: false }} />
         <Stack.Screen
