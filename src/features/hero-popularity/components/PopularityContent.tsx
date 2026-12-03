@@ -211,7 +211,7 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
   const available = Math.min(measuredWidth || width - 24, width - 24);
   const layout: RankingLayout = available >= 960 ? "desktop" : available >= 640 ? "tablet" : "phone";
   const extraNarrow = available < 312;
-  const stackFilters = available < 288;
+  const stackFilters = available < 296;
   const filterTrigger = useRef<View>(null);
   const filterPanel = useRef<View>(null);
   const [mode, setMode] = useState<ModeFilter>("campaign");
@@ -372,7 +372,7 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
         </View>
         {filtersOpen && (
           <PopularityFilters campaign={isCampaign} role={isHeroView ? role : null} roles={roles} bounds={bounds}
-            anchor={filterPanel} narrow={available < 328} extraNarrow={extraNarrow} stacked={stackFilters} wide={layout !== "phone"}
+            anchor={filterPanel} narrow={available < 352} extraNarrow={extraNarrow} stacked={stackFilters} wide={layout !== "phone"}
             onApply={applyFilters} onReset={() => {
               if (isCampaign) clearRange();
               else changeRole("all");

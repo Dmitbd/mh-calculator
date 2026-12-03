@@ -78,7 +78,7 @@ test("uses the dark calculator palette across the ranking, filters and details",
   await expect(page.getByTestId("popularity-detail")).toHaveCSS("background-color", "rgb(36, 22, 16)");
 });
 
-for (const width of [320, 360, 768, 1024, 1440]) {
+for (const width of [320, 336, 360, 768, 1024, 1440]) {
   test(`keeps filter controls aligned and preserves the table and scroll at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
     await page.goto("/mh-calculator/hero-popularity");
