@@ -15,6 +15,7 @@ const REQUIRED_CAPABILITY_SPECS = [
   "docs/divinity-screen-spec.md",
   "docs/divinity-talent-calculator-spec.md",
   "docs/hero-builds-spec.md",
+  "docs/hero-popularity-spec.md",
   "docs/summon-rivalry-spec.md",
   "docs/weekly-rivalry-spec.md",
 ];

@@ -74,13 +74,14 @@ function rulesFor(projectRoot) {
   }).map(({ rule }) => rule);
 }
 
-test("pins the current seven standalone capability contracts", () => {
+test("pins the standalone capability contracts", () => {
   expect(REQUIRED_CAPABILITY_SPECS).toEqual([
     "docs/antique-rivalry-spec.md",
     "docs/divinity-branch-builder-spec.md",
     "docs/divinity-screen-spec.md",
     "docs/divinity-talent-calculator-spec.md",
     "docs/hero-builds-spec.md",
+    "docs/hero-popularity-spec.md",
     "docs/summon-rivalry-spec.md",
     "docs/weekly-rivalry-spec.md",
   ]);

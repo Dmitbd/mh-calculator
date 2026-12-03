@@ -11,6 +11,7 @@ const expectedRoutes = [
   "/divinity/manual",
   "/divinity-talents",
   "/divinity-talents/manual",
+  "/hero-popularity",
   "/heroes",
   "/heroes/[heroId]",
   "/summon-rivalry",
