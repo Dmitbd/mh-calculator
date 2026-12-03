@@ -40,10 +40,8 @@ test("opens ranking from Home and preserves the campaign range across modes", as
   const chapter69 = detail.getByTestId("popularity-chapter-69");
   await expect(chapter69.getByText("29 уровней")).toBeVisible();
   await expect(chapter69.getByText("39 / 172")).toBeVisible();
-  await expect(chapter69.getByText("69–4", { exact: true })).toHaveCount(0);
-  await chapter69.getByRole("button", { name: "Глава 69" }).click();
   await expect(chapter69.getByText("69–4", { exact: true })).toBeVisible();
-  await detail.getByRole("combobox", { name: "Выбрать главу" }).selectOption("64");
+  await detail.getByRole("button", { name: "Глава 64", exact: true }).click();
   await expect(detail.getByTestId("popularity-chapter-64").getByTestId("popularity-chapter-levels")).toBeVisible();
 
   await applyRange(page, "64-21", "64-21");
@@ -164,16 +162,55 @@ test("switches chapter on tablet without moving the next row and compares two ch
   expect((await bounds(nextRow)).y).toBeCloseTo(before, 0);
 
   await page.setViewportSize({ width: 1280, height: 900 });
-  const rightChapter = detail.getByRole("combobox", { name: "Правая глава" });
+  const rightChapter = detail.getByRole("button", { name: "Справа", exact: true });
   await expect(rightChapter).toBeVisible();
   const first = await bounds(detail.getByTestId("popularity-chapter-68"));
   const second = await bounds(detail.getByTestId("popularity-chapter-69"));
   expect(first.right).toBeLessThan(second.x);
   expect(first.y).toBeCloseTo(second.y, 0);
   await expect(detail.getByText("69–4", { exact: true })).toBeVisible();
-  await rightChapter.selectOption("64");
+  await rightChapter.click();
+  await detail.getByRole("button", { name: "Глава 64", exact: true }).click();
   await expect(detail.getByTestId("popularity-chapter-64").getByText("64–21", { exact: true })).toBeVisible();
+  await expect(detail.getByTestId("popularity-chapter-68")).toBeVisible();
+  await detail.getByRole("button", { name: "Глава 68", exact: true }).click();
+  await expect(detail.getByTestId("popularity-chapter-68").getByText("Справа")).toBeVisible();
+  await expect(detail.getByTestId("popularity-chapter-64").getByText("Слева")).toBeVisible();
 });
+
+for (const width of [320, 871, 1440]) {
+  test(`shows every chapter above the selected data at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 831 });
+    await page.goto("/mh-calculator/hero-popularity");
+    await info(page, "Исида").click();
+    const detail = page.getByTestId("popularity-detail");
+    const grid = detail.getByTestId("popularity-chapter-options");
+    const tiles = grid.getByRole("button");
+    await expect(detail.getByText("36 глав")).toBeVisible();
+    await expect(tiles).toHaveCount(36);
+    await expect(detail.getByRole("combobox")).toHaveCount(0);
+    await expect(detail.getByRole("button", { name: /ещё|свернуть/i })).toHaveCount(0);
+
+    const geometry = () => tiles.evaluateAll((elements) => {
+      const bounds = elements[0].parentElement!.getBoundingClientRect();
+      const rects = elements.map((element) => element.getBoundingClientRect());
+      return {
+        aligned: rects.every((rect, index) => rect.width >= 44 && rect.height >= 44 &&
+          rect.x >= bounds.x && rect.right <= bounds.right &&
+          (!index || rect.top >= rects[index - 1].bottom || rect.x >= rects[index - 1].right)),
+        positions: rects.map((rect) => [rect.x - bounds.x, rect.y - bounds.y]),
+      };
+    });
+    const before = await geometry();
+    expect(before.aligned).toBe(true);
+    expect((await bounds(detail.getByTestId("popularity-selected-chapters"))).y).toBeGreaterThan((await bounds(grid)).bottom);
+    const firstChapter = grid.getByRole("button", { name: "Глава 3", exact: true });
+    await firstChapter.click();
+    await expect(firstChapter).toHaveAttribute("aria-pressed", "true");
+    await expect(detail.getByTestId("popularity-chapter-3").getByText("3–46", { exact: true })).toBeVisible();
+    expect(await geometry()).toEqual(before);
+  });
+}
 
 test("supports both composition sizes, names, roles and metric sorting", async ({ page }) => {
   await page.setViewportSize({ width: 1105, height: 900 });

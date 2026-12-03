@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ModeFilter, RankingRow, Report } from "../model/popularity";
 import { getCampaignChapters, getModeBreakdown } from "../model/popularity";
-import { Chevron, PopularitySelect } from "./PopularityControls";
 import { colors } from "./popularityColors";
 
 export type RankingLayout = "phone" | "tablet" | "desktop";
@@ -16,10 +15,13 @@ const stageGap = 4;
 const formatCount = (value: number) => counts.format(value).replace(/\s/g, " ");
 
 type Chapter = ReturnType<typeof getCampaignChapters>[number];
+const sideNames = { left: "Слева", right: "Справа" } as const;
+type Side = keyof typeof sideNames;
+const comparisonSides: Side[] = ["left", "right"];
 
-function levelCount(count: number) {
+function formatQuantity(count: number, one: string, few: string, many: string) {
   const form = plurals.select(count);
-  const noun = form === "one" ? "уровень" : form === "few" ? "уровня" : "уровней";
+  const noun = form === "one" ? one : form === "few" ? few : many;
   return `${formatCount(count)} ${noun}`;
 }
 
@@ -41,144 +43,98 @@ function UsageLine({ label, hits, total }: { label?: string; hits: number; total
   );
 }
 
-function ChapterCard({ item, expanded, onToggle, picker }: {
+function ChapterCard({ item, side, reserveLevels }: {
   item: Chapter;
-  expanded: boolean;
-  onToggle?: () => void;
-  picker?: React.ReactNode;
+  side?: Side;
+  reserveLevels: number;
 }) {
   const { chapter, levels, hits, total } = item;
-  const title = `Глава ${chapter}`;
+  const [levelWidth, setLevelWidth] = useState(0);
+  const columns = Math.max(1, Math.floor((levelWidth + stageGap) / (stageWidth + stageGap)));
+  const rows = Math.ceil(reserveLevels / columns);
+  const minimumHeight = levelWidth > 0 && rows > 0 ? rows * (stageHeight + stageGap) - stageGap : undefined;
+
   return (
-    <View style={styles.chapter} testID={`popularity-chapter-${chapter}`}>
-      {onToggle ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={title}
-          accessibilityState={{ expanded }}
-          aria-expanded={expanded}
-          aria-describedby={`popularity-level-count-${chapter} popularity-chapter-count-${chapter}`}
-          accessibilityHint={`${levelCount(levels.length)}, боёв с участием: ${formatCount(hits)} из ${formatCount(total)}`}
-          onPress={onToggle}
-          style={styles.chapterToggle}
-        >
-          <Chevron direction={expanded ? "down" : "right"} />
-          <View style={styles.chapterName}>
-            <Text style={styles.chapterTitle}>{title}</Text>
-            <Text nativeID={`popularity-level-count-${chapter}`} style={styles.caption}>{levelCount(levels.length)}</Text>
-          </View>
-          <Text nativeID={`popularity-chapter-count-${chapter}`} style={styles.count}>{formatCount(hits)} / {formatCount(total)}</Text>
-        </Pressable>
-      ) : (
-        <>
-          <View style={styles.chapterHeader}>
-            {picker ?? <Text style={styles.chapterTitle}>{title}</Text>}
-            <Text style={styles.caption}>{levelCount(levels.length)}</Text>
-          </View>
-          <UsageLine hits={hits} total={total} />
-        </>
-      )}
-      {onToggle && expanded && <ShareBar hits={hits} total={total} />}
-      {expanded && (
-        <View style={styles.levels} testID="popularity-chapter-levels">
-          {levels.map((level) => <Text key={level} style={styles.level}>{chapter}–{level}</Text>)}
-        </View>
-      )}
+    <View style={styles.chapter} accessibilityLiveRegion="polite" aria-live="polite" testID={`popularity-chapter-${chapter}`}>
+      <View style={styles.chapterHeader}>
+        {side && <Text style={styles.sideLabel}>{sideNames[side]}</Text>}
+        <Text accessibilityRole="header" style={styles.chapterTitle}>Глава {chapter}</Text>
+        <Text style={styles.caption}>{formatQuantity(levels.length, "уровень", "уровня", "уровней")}</Text>
+      </View>
+      <UsageLine hits={hits} total={total} />
+      <View
+        style={[styles.levels, { minHeight: minimumHeight }]}
+        onLayout={({ nativeEvent }) => setLevelWidth(nativeEvent.layout.width)}
+        testID="popularity-chapter-levels"
+      >
+        {levels.map((level) => <Text key={level} style={styles.level}>{chapter}–{level}</Text>)}
+      </View>
     </View>
   );
 }
 
-function CampaignChapters({ chapters, layout }: { chapters: Chapter[]; layout: RankingLayout }) {
-  const [chapterNumber, setChapterNumber] = useState(chapters[0]?.chapter);
-  const [comparisonNumber, setComparisonNumber] = useState(chapters[1]?.chapter);
-  const [phoneOpen, setPhoneOpen] = useState<number>();
-  const [chapterWidth, setChapterWidth] = useState(0);
-  const chapter = chapters.find((item) => item.chapter === chapterNumber) ?? chapters[0];
-  const comparison = chapters.find((item) => item.chapter === comparisonNumber && item !== chapter)
+function CampaignChapters({ chapters, layout, withMember }: { chapters: Chapter[]; layout: RankingLayout; withMember: string }) {
+  const [selection, setSelection] = useState<{ left?: number; right?: number }>({});
+  const [target, setTarget] = useState<Side>("left");
+  const chapter = chapters.find((item) => item.chapter === selection.left) ?? chapters[0];
+  const comparison = chapters.find((item) => item.chapter === selection.right && item !== chapter)
     ?? chapters.find((item) => item !== chapter);
-  const choices = chapters.map((item) => ({ value: String(item.chapter), label: `Глава ${item.chapter}` }));
   if (!chapter) return null;
+  const rightChapter = layout === "desktop" ? comparison : undefined;
+  const reserveLevels = layout === "phone" ? 0 : Math.max(...chapters.map(({ levels }) => levels.length));
 
-  if (layout === "desktop") {
-    return (
-      <View style={styles.desktopChapters} testID="popularity-chapters">
-        <ChapterCard item={chapter} expanded picker={chapters.length > 2 ? (
-          <View style={styles.chapterPicker}>
-            <PopularitySelect label="Левая глава" value={String(chapter.chapter)}
-              options={choices.filter(({ value }) => value !== String(comparison?.chapter))}
-              onChange={(value) => setChapterNumber(Number(value))} />
-          </View>
-        ) : undefined} />
-        {comparison && <ChapterCard item={comparison} expanded picker={chapters.length > 2 ? (
-          <View style={styles.chapterPicker}>
-            <PopularitySelect label="Правая глава" value={String(comparison.chapter)}
-              options={choices.filter(({ value }) => value !== String(chapter.chapter))}
-              onChange={(value) => setComparisonNumber(Number(value))} />
-          </View>
-        ) : undefined} />}
-      </View>
-    );
-  }
-
-  if (layout === "tablet") {
-    const recent = chapters.slice(0, 4);
-    if (!recent.includes(chapter)) recent[recent.length - 1] = chapter;
-    const columns = Math.max(1, Math.floor((chapterWidth - 16 + stageGap) / (stageWidth + stageGap)));
-    const mostLevels = Math.max(...chapters.map(({ levels }) => levels.length));
-    const minimumHeight = 60 + Math.ceil(mostLevels / columns) * (stageHeight + stageGap);
-    return (
-      <View style={styles.tabletChapters} testID="popularity-chapters">
-        {chapters.length > 1 && (
-          <View style={styles.chapterNavigation}>
-            {recent.map((item) => (
-              <Pressable
-                key={item.chapter}
-                accessibilityRole="button"
-                accessibilityLabel={`Глава ${item.chapter}`}
-                accessibilityState={{ selected: chapter === item }}
-                aria-pressed={chapter === item}
-                aria-describedby={`popularity-chapter-nav-levels-${item.chapter}`}
-                accessibilityHint={levelCount(item.levels.length)}
-                onPress={() => setChapterNumber(item.chapter)}
-                style={[styles.chapterLink, chapter === item && styles.currentChapter]}
-              >
-                <Text style={styles.chapterTitle}>Глава {item.chapter}</Text>
-                <Text nativeID={`popularity-chapter-nav-levels-${item.chapter}`} style={styles.caption}>{levelCount(item.levels.length)}</Text>
-              </Pressable>
-            ))}
-            {chapters.length > recent.length && <PopularitySelect label="Все главы" value={String(chapter.chapter)} options={choices}
-              onChange={(value) => setChapterNumber(Number(value))} />}
-          </View>
-        )}
-        <View
-          onLayout={({ nativeEvent }) => setChapterWidth(nativeEvent.layout.width)}
-          style={[styles.tabletChapter, chapterWidth > 0 && { minHeight: minimumHeight }]}
-        >
-          <ChapterCard item={chapter} expanded />
-        </View>
-      </View>
-    );
+  function chooseChapter(next: number) {
+    if (target === "right" && rightChapter) {
+      setSelection({ left: next === chapter.chapter ? rightChapter.chapter : chapter.chapter, right: next });
+    } else {
+      setSelection({ left: next, right: next === comparison?.chapter ? chapter.chapter : comparison?.chapter });
+    }
   }
 
   return (
-    <View style={styles.chapterList} testID="popularity-chapters">
-      {[chapter, comparison].filter((item): item is Chapter => Boolean(item)).map((item) => (
-        <ChapterCard
-          key={item.chapter}
-          item={item}
-          expanded={phoneOpen === item.chapter}
-          onToggle={() => setPhoneOpen(phoneOpen === item.chapter ? undefined : item.chapter)}
-        />
-      ))}
-      {chapters.length > 2 && (
-        <View style={styles.chapterPicker}>
-          <PopularitySelect label="Выбрать главу" value={String(chapter.chapter)} options={choices} onChange={(value) => {
-            const next = Number(value);
-            setChapterNumber(next);
-            setPhoneOpen(next);
-          }} />
+    <View style={styles.campaign} testID="popularity-chapters">
+      <View style={styles.campaignHeader}>
+        <View>
+          <Text accessibilityRole="header" style={styles.heading}>По главам</Text>
+          <Text style={styles.caption}>{formatQuantity(chapters.length, "глава", "главы", "глав")}</Text>
         </View>
-      )}
+        {rightChapter && (
+          <View style={styles.sidePicker} role="group" accessibilityLabel="Какую главу заменить">
+            <Text style={styles.caption}>Менять</Text>
+            {comparisonSides.map((side) => {
+              const active = side === target;
+              return (
+                <Pressable key={side} accessibilityRole="button" accessibilityState={{ selected: active }} aria-pressed={active}
+                  onPress={() => setTarget(side)} style={[styles.sideButton, active && styles.primaryTile]}>
+                  <Text style={[styles.tileText, active && styles.primaryText]}>{sideNames[side]}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+      <View style={styles.chapterGrid} role="group" accessibilityLabel="Главы с данными" testID="popularity-chapter-options">
+        {chapters.map((item) => {
+          const primary = item === chapter;
+          const secondary = item === rightChapter;
+          const picked = primary || secondary;
+          return (
+            <Pressable key={item.chapter} accessibilityRole="button" accessibilityLabel={`Глава ${item.chapter}`}
+              accessibilityState={{ selected: picked }} aria-pressed={picked} onPress={() => chooseChapter(item.chapter)}
+              style={[styles.chapterTile, primary && styles.primaryTile, secondary && styles.secondaryTile]}>
+              <Text style={[styles.tileText, primary && styles.primaryText, secondary && styles.secondaryText]}>{item.chapter}</Text>
+              {rightChapter && picked && (
+                <Text aria-hidden style={[styles.tileMarker, primary && styles.primaryText]}>{primary ? "Л" : "П"}</Text>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.caption}>Боёв с {withMember} / всего.</Text>
+      <View style={rightChapter ? styles.comparison : styles.chapterList} testID="popularity-selected-chapters">
+        <ChapterCard item={chapter} reserveLevels={reserveLevels} side={rightChapter ? "left" : undefined} />
+        {rightChapter && <ChapterCard item={rightChapter} reserveLevels={reserveLevels} side="right" />}
+      </View>
     </View>
   );
 }
@@ -196,10 +152,10 @@ export function PopularityBreakdown({ row, selection, mode, layout, roster }: {
   return (
     <View style={styles.detail} testID="popularity-detail">
       {roster}
-      <Text accessibilityRole="header" style={styles.heading}>{mode === "campaign" ? "По главам" : "По режимам"}</Text>
-      <Text style={styles.caption}>Боёв с {withMember} / всего.</Text>
-      {mode === "campaign" ? <CampaignChapters chapters={chapters} layout={layout} /> : (
+      {mode === "campaign" ? <CampaignChapters chapters={chapters} layout={layout} withMember={withMember} /> : (
         <View style={styles.chapterList}>
+          <Text accessibilityRole="header" style={styles.heading}>По режимам</Text>
+          <Text style={styles.caption}>Боёв с {withMember} / всего.</Text>
           {modes.map((item) => <UsageLine key={item.key} label={item.label} hits={item.hits} total={item.total} />)}
         </View>
       )}
@@ -212,20 +168,25 @@ const styles = StyleSheet.create({
   heading: { color: colors.ink, fontSize: 16, fontWeight: "800" },
   caption: { color: colors.muted, fontSize: 12, lineHeight: 16 },
   chapterList: { gap: 5 },
-  desktopChapters: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  tabletChapters: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  tabletChapter: { flex: 1, minWidth: 0 },
-  chapterNavigation: { width: 140, gap: 4 },
-  chapterLink: { minHeight: 44, padding: 5, borderWidth: 1, borderColor: "transparent", borderRadius: 8, justifyContent: "center" },
-  currentChapter: { backgroundColor: colors.selected, borderColor: colors.controlBorder },
-  chapter: { flex: 1, minWidth: 0, borderTopWidth: 1, borderColor: colors.line, paddingTop: 4, gap: 4 },
+  campaign: { gap: 8 },
+  campaignHeader: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  chapterGrid: { flexDirection: "row", flexWrap: "wrap", gap: 5 },
+  chapterTile: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.controlBorder, borderRadius: 7, backgroundColor: colors.field },
+  primaryTile: { backgroundColor: colors.accent, borderColor: colors.accent },
+  secondaryTile: { backgroundColor: colors.selected, borderColor: colors.accent },
+  tileText: { color: colors.ink, fontSize: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  primaryText: { color: colors.screen },
+  secondaryText: { color: colors.accent },
+  tileMarker: { position: "absolute", top: 1, right: 3, color: colors.accent, fontSize: 10, fontWeight: "700" },
+  sidePicker: { flexDirection: "row", alignItems: "center", gap: 5 },
+  sideButton: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8, borderWidth: 1, borderColor: colors.controlBorder, borderRadius: 7, backgroundColor: colors.field },
+  comparison: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  chapter: { flex: 1, minWidth: 0, borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 8, gap: 4, backgroundColor: colors.field },
   chapterHeader: { minHeight: 20, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5 },
-  chapterToggle: { flexDirection: "row", alignItems: "center", minHeight: 44, gap: 4 },
-  chapterName: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "baseline" },
+  sideLabel: { color: colors.accent, fontSize: 12, fontWeight: "700" },
   chapterTitle: { color: colors.ink, fontWeight: "800", fontSize: 14 },
-  chapterPicker: { width: 128 },
-  levels: { flexDirection: "row", flexWrap: "wrap", gap: stageGap },
-  level: { backgroundColor: colors.field, color: colors.ink, borderRadius: 4, width: stageWidth, height: stageHeight, lineHeight: stageHeight, textAlign: "center", fontSize: 12, fontVariant: ["tabular-nums"] },
+  levels: { flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", gap: stageGap },
+  level: { backgroundColor: colors.detail, color: colors.ink, borderRadius: 4, width: stageWidth, height: stageHeight, lineHeight: stageHeight, textAlign: "center", fontSize: 12, fontVariant: ["tabular-nums"] },
   usage: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 20 },
   track: { height: 6, minWidth: 0, flexGrow: 1, backgroundColor: colors.line, borderRadius: 5, overflow: "hidden" },
   fill: { height: 6, borderRadius: 5, backgroundColor: colors.accent },
