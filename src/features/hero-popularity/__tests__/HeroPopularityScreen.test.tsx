@@ -88,6 +88,23 @@ test("shows the reviewed campaign by default and switches to Other without stage
   expect(within(card("susanoo")).getByText("5")).toBeTruthy();
 });
 
+test("shows the campaign limits as placeholders in empty stage fields", async () => {
+  renderScreen();
+  await screen.findByText("Популярность по проходкам");
+  openFilters();
+
+  expect(screen.getByLabelText("От этапа")).toHaveProp("placeholder", "1-1");
+  expect(screen.getByLabelText("До этапа")).toHaveProp("placeholder", "70-60");
+  expect(screen.getByLabelText("От этапа")).toHaveProp("value", "");
+  expect(screen.getByLabelText("До этапа")).toHaveProp("value", "");
+
+  changeRange("", "64");
+  openFilters();
+  expect(screen.getByLabelText("От этапа")).toHaveProp("value", "");
+  expect(screen.getByLabelText("До этапа")).toHaveProp("value", "64");
+  expect(screen.getByLabelText("До этапа")).toHaveProp("placeholder", "70-60");
+});
+
 test("supports inclusive chapter ranges, validation, reset, and empty search", async () => {
   renderScreen();
   await screen.findByText("Популярность по проходкам");

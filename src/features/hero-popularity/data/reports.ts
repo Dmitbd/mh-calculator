@@ -55,3 +55,8 @@ export function parseReports(source: unknown, knownHeroes: ReadonlySet<string>):
 }
 
 export const reports = parseReports(snapshot, new Set(heroes.map(({ id }) => id)));
+
+export const latestCampaignChapter = reports.reduce(
+  (latest, report) => report.mode === "campaign" ? Math.max(latest, report.chapter ?? 0) : latest,
+  0,
+);

@@ -1,12 +1,15 @@
 import { useState, type CSSProperties, type Ref } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { parseRange, type StageRange } from "../model/popularity";
+import { latestCampaignChapter } from "../data/reports";
+import { campaignStageLimit, parseRange, type StageRange } from "../model/popularity";
 
 import { colors } from "./popularityColors";
 
 export type Option<T extends string> = { value: T; label: string };
 export type StageBounds = { from: string; to: string };
+
+const lastStagePlaceholder = latestCampaignChapter > 0 ? `${latestCampaignChapter}-${campaignStageLimit}` : undefined;
 
 export function Chevron({ direction = "down", testID }: {
   direction?: "down" | "right" | "up";
@@ -157,7 +160,7 @@ export function PopularityFilters({
                 maxLength={12}
                 onChangeText={(from) => setDraft({ ...draft, from })}
                 onSubmitEditing={apply}
-                placeholder="64-21"
+                placeholder="1-1"
                 placeholderTextColor={colors.muted}
                 value={draft.from}
                 style={inputStyle}
@@ -172,7 +175,7 @@ export function PopularityFilters({
                 maxLength={12}
                 onChangeText={(to) => setDraft({ ...draft, to })}
                 onSubmitEditing={apply}
-                placeholder="65-10"
+                placeholder={lastStagePlaceholder}
                 placeholderTextColor={colors.muted}
                 value={draft.to}
                 style={inputStyle}
