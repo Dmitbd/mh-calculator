@@ -104,17 +104,13 @@ export function getRanking(
   reports: readonly Report[],
   kind: RankingKind,
   sort: RankingSort,
-): { rows: RankingRow[]; totalReports: number; totalStages: number; totalHeroes: number } {
+): { rows: RankingRow[]; totalReports: number } {
   const entries = new Map<string, { heroes: string[]; reports: number; stages: Set<string> }>();
-  const heroesUsed = new Set<string>();
-  const stages = new Set<string>();
   let totalReports = 0;
 
   for (const report of reports) {
     const stage = [report.mode, report.track, report.chapter, report.level].join("/");
-    stages.add(stage);
     totalReports += report.count;
-    report.heroes.forEach((hero) => heroesUsed.add(hero));
 
     for (const members of getCombinations(report.heroes, kind)) {
       const key = members.join(",");
@@ -142,7 +138,7 @@ export function getRanking(
     return difference || a.key.localeCompare(b.key);
   });
 
-  return { rows, totalReports, totalStages: stages.size, totalHeroes: heroesUsed.size };
+  return { rows, totalReports };
 }
 
 export function getBreakdown(
@@ -172,7 +168,7 @@ export function getBreakdown(
     if (heroes.every((hero) => report.heroes.includes(hero))) group.hits += report.count;
   }
 
-  return [...groups.values()].sort((a, b) => {
+  return [...groups.values()].filter(({ hits }) => hits > 0).sort((a, b) => {
     if (mode === "other") return b.total - a.total || a.label.localeCompare(b.label, "ru");
     return byChapter ? Number(b.key) - Number(a.key) : Number(a.key) - Number(b.key);
   });
