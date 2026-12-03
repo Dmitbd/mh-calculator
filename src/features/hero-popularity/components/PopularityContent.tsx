@@ -8,7 +8,8 @@ import { reports } from "../data/reports";
 import {
   allStages,
   filterReports,
-  getBreakdown,
+  getCampaignChapters,
+  getModeBreakdown,
   getRanking,
   parseRange,
   type ModeFilter,
@@ -19,6 +20,7 @@ import {
 
 const pageSize = 12;
 const number = new Intl.NumberFormat("ru");
+const levelForms = new Intl.PluralRules("ru");
 const modes = { campaign: "Кампания", other: "Другое" } as const;
 const views = { heroes: "Герои", lineups: "Построения" } as const;
 const lineupSizes = { teams: "По 5", cores: "По 3" } as const;
@@ -29,6 +31,11 @@ const roles: Readonly<Record<string, string>> = {
 const sorts = { reports: "Использовался", stages: "Пройденные уровни" } as const;
 
 const formatCount = (value: number) => number.format(value).replace(/\s/g, " ");
+function formatLevelCount(count: number) {
+  const form = levelForms.select(count);
+  const noun = form === "one" ? "уровень" : form === "few" ? "уровня" : "уровней";
+  return `${formatCount(count)} ${noun}`;
+}
 const normalize = (value: string) => value.toLocaleLowerCase("ru").replace(/ё/g, "е");
 const heroLabel = (id: string) => getHeroById(id)?.name.ru ?? id;
 const rosterLabel = (ids: string[]) => ids.map(heroLabel).join(", ");
@@ -115,6 +122,70 @@ function ShareBar({ hits, total }: { hits: number; total: number }) {
   );
 }
 
+function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: string[] }) {
+  const [expandedChapter, setExpandedChapter] = useState<number | null>(null);
+  const chapters = useMemo(() => getCampaignChapters(selection, heroes), [selection, heroes]);
+
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.subheading}>По главам</Text>
+      <ScrollView nestedScrollEnabled style={styles.chart} contentContainerStyle={styles.chapters}>
+        {chapters.map(({ chapter, levels }) => {
+          const expanded = chapter === expandedChapter;
+          const action = expanded ? "Скрыть уровни" : "Показать уровни";
+          return (
+            <View key={chapter} style={styles.chapter} testID={`popularity-chapter-${chapter}`}>
+              <View style={styles.chapterHeader}>
+                <View style={styles.chapterMetadata}>
+                  <Text style={styles.chapterTitle}>Глава {chapter}</Text>
+                  <Text style={styles.caption}>{formatLevelCount(levels.length)}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${action} главы ${chapter}`}
+                  aria-expanded={expanded}
+                  onPress={() => setExpandedChapter(expanded ? null : chapter)}
+                  style={[styles.choice, styles.chapterButton, expanded && styles.activeChoice]}
+                >
+                  <Text style={[styles.choiceText, styles.activeChoiceText]}>{action}</Text>
+                  <View style={[styles.chevron, expanded && styles.chevronUp]} />
+                </Pressable>
+              </View>
+              {expanded && (
+                <View style={styles.levels}>
+                  {levels.map((level) => (
+                    <Text key={level} style={styles.level}>{chapter}–{level}</Text>
+                  ))}
+                </View>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+    </>
+  );
+}
+
+function OtherModes({ selection, heroes }: { selection: Report[]; heroes: string[] }) {
+  const groups = useMemo(() => getModeBreakdown(selection, heroes), [selection, heroes]);
+  const member = heroes.length === 1 ? "героем" : "составом";
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.subheading}>По режимам</Text>
+      <Text style={styles.caption}>Боёв с {member} / всего.</Text>
+      <ScrollView nestedScrollEnabled style={styles.chart} contentContainerStyle={styles.chartRows}>
+        {groups.map((group) => (
+          <View key={group.key} style={styles.chartRow}>
+            <Text style={styles.chartLabel}>{group.label}</Text>
+            <ShareBar hits={group.hits} total={group.total} />
+            <Text style={styles.chartCount}>{formatCount(group.hits)} / {formatCount(group.total)}</Text>
+          </View>
+        ))}
+      </ScrollView>
+    </>
+  );
+}
+
 function Breakdown({
   row, selection, mode,
 }: {
@@ -122,16 +193,6 @@ function Breakdown({
   selection: Report[];
   mode: ModeFilter;
 }) {
-  const [chapter, setChapter] = useState<number | null>(null);
-  const groups = useMemo(
-    () => getBreakdown(selection, row.heroes, mode, chapter),
-    [selection, row.heroes, mode, chapter],
-  );
-  const byChapter = groups.some((group) => group.chapter !== null);
-  const member = row.heroes.length === 1 ? "героем" : "составом";
-  const title = mode === "other" ? "По режимам" :
-    chapter !== null ? `Глава ${chapter} · уровни` : byChapter ? "По главам" : "По уровням";
-
   return (
     <View style={[styles.panel, styles.detail]} testID="popularity-detail">
       <Text accessibilityRole="header" style={styles.eyebrow}>Где используют</Text>
@@ -142,44 +203,11 @@ function Breakdown({
         <Metric label="Использовался" value={formatCount(row.reports)} />
         <Metric label="Пройденные уровни" value={formatCount(row.stages)} />
       </View>
-      <View style={styles.detailHeading}>
-        <Text accessibilityRole="header" style={styles.subheading}>{title}</Text>
-        {chapter !== null && (
-          <Pressable accessibilityRole="button" onPress={() => setChapter(null)} hitSlop={8}>
-            <Text style={styles.link}>К главам</Text>
-          </Pressable>
-        )}
-      </View>
-      <Text style={styles.caption}>
-        {byChapter
-          ? `Боёв с ${member} / всего. Нажми на главу, чтобы увидеть уровни.`
-          : `Боёв с ${member} / всего.`}
-      </Text>
-      <ScrollView nestedScrollEnabled style={styles.chart} contentContainerStyle={styles.chartRows}>
-        {groups.map((group) => {
-          const fraction = `${formatCount(group.hits)} / ${formatCount(group.total)}`;
-          const content = (
-            <>
-              <Text style={styles.chartLabel}>{group.label}</Text>
-              <ShareBar hits={group.hits} total={group.total} />
-              <Text style={styles.chartCount}>{fraction}</Text>
-            </>
-          );
-          return group.chapter === null ? (
-            <View key={group.key} style={styles.chartRow}>{content}</View>
-          ) : (
-            <Pressable
-              key={group.key}
-              accessibilityRole="button"
-              accessibilityLabel={`${group.label}, ${fraction}`}
-              onPress={() => setChapter(group.chapter)}
-              style={styles.chartRow}
-            >
-              {content}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      {mode === "campaign" ? (
+        <CampaignChapters selection={selection} heroes={row.heroes} />
+      ) : (
+        <OtherModes selection={selection} heroes={row.heroes} />
+      )}
     </View>
   );
 }
@@ -449,10 +477,18 @@ const styles = StyleSheet.create({
   detail: { width: "100%", maxWidth: 384, alignSelf: "stretch" },
   detailTitle: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7 },
   detailName: { flex: 1, minWidth: 104, color: ink, fontWeight: "800", fontSize: 19, lineHeight: 23 },
-  detailHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 5 },
   eyebrow: { fontSize: 13, color: muted, fontWeight: "700" },
-  link: { fontSize: 13, fontWeight: "700", color: accent },
   chart: { maxHeight: 355 },
+  chapters: { gap: 6 },
+  chapter: { borderWidth: 1, borderColor: line, borderRadius: 10, padding: 8, gap: 8, backgroundColor: "#fffdf9" },
+  chapterHeader: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 7 },
+  chapterMetadata: { gap: 2 },
+  chapterTitle: { fontSize: 14, fontWeight: "800", color: ink },
+  chapterButton: { flexDirection: "row", gap: 7, borderColor: "#bd9177" },
+  chevron: { width: 7, height: 7, borderRightWidth: 1.5, borderBottomWidth: 1.5, borderColor: accent, transform: [{ rotate: "45deg" }] },
+  chevronUp: { transform: [{ rotate: "225deg" }] },
+  levels: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
+  level: { fontSize: 13, color: ink, backgroundColor: "#f4e9dc", borderRadius: 6, paddingVertical: 3, paddingHorizontal: 6, fontVariant: ["tabular-nums"] },
   chartRows: { gap: 3 },
   chartRow: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2 },
   chartLabel: { width: 83, fontSize: 12, color: muted },

@@ -47,6 +47,12 @@ test("shows the reviewed campaign by default and switches to Other without stage
   expect(screen.queryByLabelText("До этапа")).toBeNull();
   expect(screen.getByText(/Данные о других режимах неполные/)).toBeTruthy();
   expect(within(screen.getByRole("button", { name: "Исида" })).getByText("174")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "Исида" }));
+  const detail = within(screen.getByTestId("popularity-detail"));
+  expect(detail.getByText("По режимам")).toBeTruthy();
+  expect(detail.getByText("Хроники")).toBeTruthy();
+  expect(detail.getByText("42 / 86")).toBeTruthy();
+
 
   fireEvent.press(screen.getByRole("button", { name: "Кампания" }));
   expect(within(screen.getByRole("button", { name: "Сусаноо" })).getByText("5")).toBeTruthy();
@@ -81,12 +87,17 @@ test("opens chapter and level details and keeps both composition rankings", asyn
   await screen.findByText("Популярность по проходкам");
   fireEvent.press(screen.getByRole("button", { name: "Сусаноо" }));
   const detail = screen.getByTestId("popularity-detail");
-  fireEvent.press(within(detail).getByRole("button", { name: /Глава 64,/ }));
-  expect(within(detail).getByText("Глава 64 · уровни")).toBeTruthy();
-  expect(within(detail).getByText("64–21")).toBeTruthy();
-  fireEvent.press(within(detail).getByRole("button", { name: "К главам" }));
-  expect(within(detail).getByText("По главам")).toBeTruthy();
-  expect(within(detail).queryByRole("button", { name: /Глава 70,/ })).toBeNull();
+  const chapter69 = within(detail).getByTestId("popularity-chapter-69");
+  expect(within(chapter69).getByText("29 уровней")).toBeTruthy();
+  expect(within(chapter69).queryByText("39 / 172")).toBeNull();
+  expect(within(detail).queryByText("Глава 70")).toBeNull();
+  const chapter64 = within(detail).getByTestId("popularity-chapter-64");
+  expect(within(chapter64).queryByText("64–21")).toBeNull();
+  fireEvent.press(within(chapter64).getByRole("button", { name: "Показать уровни главы 64" }));
+  expect(within(chapter64).getAllByText("64–21")).toHaveLength(1);
+  expect(within(chapter69).getByText("Глава 69")).toBeTruthy();
+  fireEvent.press(within(chapter64).getByRole("button", { name: "Скрыть уровни главы 64" }));
+  expect(within(chapter64).queryByText("64–21")).toBeNull();
   fireEvent.press(screen.getByRole("button", { name: "Построения" }));
   expect(screen.queryByTestId("popularity-roles")).toBeNull();
   expect(screen.getByRole("button", { name: "По 5", selected: true })).toBeTruthy();

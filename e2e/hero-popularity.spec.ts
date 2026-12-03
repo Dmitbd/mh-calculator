@@ -15,12 +15,21 @@ test("opens ranking from Home and filters the mobile campaign", async ({ page })
   await expect(ranking.getByRole("button", { name: "Сусаноо" }).getByText("1 732")).toBeVisible();
   await ranking.getByRole("button", { name: "Сусаноо" }).click();
   const detail = page.getByTestId("popularity-detail");
-  await detail.getByRole("button", { name: /^Глава 64,/ }).click();
-  await expect(detail.getByText("64–21", { exact: true })).toBeVisible();
+  const chapter69 = detail.getByTestId("popularity-chapter-69");
+  await expect(chapter69.getByText("29 уровней", { exact: true })).toBeVisible();
+  await expect(chapter69.getByText("39 / 172", { exact: true })).toHaveCount(0);
+  const chapter64 = detail.getByTestId("popularity-chapter-64");
+  await chapter64.getByRole("button", { name: "Показать уровни главы 64" }).click();
+  await expect(chapter64.getByText("64–21", { exact: true })).toBeVisible();
+  await chapter64.getByRole("button", { name: "Скрыть уровни главы 64" }).click();
+  await expect(chapter64.getByText("64–21", { exact: true })).toHaveCount(0);
   await page.getByLabel("От этапа").fill("64-21");
   await page.getByLabel("До этапа").fill("64-21");
   await page.getByRole("button", { name: "Применить" }).click();
   await expect(ranking.getByRole("button", { name: "Сусаноо" }).getByText("5", { exact: true })).toBeVisible();
+  await expect(chapter64.getByText("1 уровень", { exact: true })).toBeVisible();
+  await chapter64.getByRole("button", { name: "Показать уровни главы 64" }).click();
+  await expect(chapter64.getByText("64–21", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Другое" }).click();
   await expect(page.getByLabel("От этапа")).toHaveCount(0);
   await expect(page.getByText(/Данные о других режимах неполные/)).toBeVisible();
@@ -40,7 +49,7 @@ test("switches between hero roles and lineup sizes and places names under portra
   const ranking = page.getByTestId("popularity-ranking");
   await expect(page.getByText("Проходки в выборке", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/По опубликованным победным боям|Обе границы включены/)).toHaveCount(0);
-  await expect(page.getByTestId("popularity-detail").getByRole("button", { name: /^Глава 70,/ })).toHaveCount(0);
+  await expect(page.getByTestId("popularity-detail").getByTestId("popularity-chapter-70")).toHaveCount(0);
 
   const roles = page.getByTestId("popularity-roles");
   await roles.getByRole("button", { name: "Поддержка" }).click();

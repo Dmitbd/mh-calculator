@@ -35,10 +35,9 @@ export type RankingRow = {
   stages: number;
 };
 
-export type BreakdownRow = {
+type ModeBreakdownRow = {
   key: string;
   label: string;
-  chapter: number | null;
   total: number;
   hits: number;
 };
@@ -109,7 +108,9 @@ export function getRanking(
   let totalReports = 0;
 
   for (const report of reports) {
-    const stage = [report.mode, report.track, report.chapter, report.level].join("/");
+    const stage = report.mode === "campaign"
+      ? `campaign/${stageNumber(report)}`
+      : [report.mode, report.track, report.chapter, report.level].join("/");
     totalReports += report.count;
 
     for (const members of getCombinations(report.heroes, kind)) {
@@ -141,35 +142,35 @@ export function getRanking(
   return { rows, totalReports };
 }
 
-export function getBreakdown(
+export function getCampaignChapters(reports: readonly Report[], heroes: readonly string[]) {
+  const chapters = new Map<number, Set<number>>();
+  for (const report of reports) {
+    if (report.mode !== "campaign" || report.chapter === null ||
+        !heroes.every((hero) => report.heroes.includes(hero))) continue;
+
+    const levels = chapters.get(report.chapter) ?? new Set<number>();
+    levels.add(report.level);
+    chapters.set(report.chapter, levels);
+  }
+  return [...chapters]
+    .sort(([a], [b]) => b - a)
+    .map(([chapter, levels]) => ({ chapter, levels: [...levels].sort((a, b) => a - b) }));
+}
+
+export function getModeBreakdown(
   reports: readonly Report[],
   heroes: readonly string[],
-  mode: ModeFilter,
-  selectedChapter: number | null,
-): BreakdownRow[] {
-  const chapters = new Set(reports.map((report) => report.chapter));
-  const byChapter = mode === "campaign" && selectedChapter === null && chapters.size > 1;
-  const groups = new Map<string, BreakdownRow>();
-
+): ModeBreakdownRow[] {
+  const groups = new Map<string, ModeBreakdownRow>();
   for (const report of reports) {
-    if (selectedChapter !== null && report.chapter !== selectedChapter) continue;
-    const key = mode === "other"
-      ? report.mode
-      : String(byChapter ? report.chapter : stageNumber(report));
-    let group = groups.get(key);
-    if (!group) {
-      const label = mode === "other"
-        ? modeLabels[report.mode]
-        : byChapter ? `Глава ${report.chapter}` : `${report.chapter}–${report.level}`;
-      group = { key, label, chapter: byChapter ? report.chapter : null, total: 0, hits: 0 };
-      groups.set(key, group);
-    }
+    if (report.mode === "campaign") continue;
+    const key = report.mode;
+    const group = groups.get(key) ?? { key, label: modeLabels[key], total: 0, hits: 0 };
     group.total += report.count;
     if (heroes.every((hero) => report.heroes.includes(hero))) group.hits += report.count;
+    groups.set(key, group);
   }
-
-  return [...groups.values()].filter(({ hits }) => hits > 0).sort((a, b) => {
-    if (mode === "other") return b.total - a.total || a.label.localeCompare(b.label, "ru");
-    return byChapter ? Number(b.key) - Number(a.key) : Number(a.key) - Number(b.key);
-  });
+  return [...groups.values()]
+    .filter(({ hits }) => hits > 0)
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, "ru"));
 }

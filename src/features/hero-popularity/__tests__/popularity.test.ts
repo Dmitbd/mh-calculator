@@ -1,6 +1,7 @@
 import {
   filterReports,
-  getBreakdown,
+  getCampaignChapters,
+  getModeBreakdown,
   getRanking,
   parseRange,
   type Report,
@@ -49,23 +50,23 @@ test("counts all reports and distinct stages separately for heroes, teams and co
   });
 });
 
-test("shows chapter and level counts using the appropriate denominator", () => {
-  const campaign = reportsForTest.slice(0, 5);
-  expect(getBreakdown(campaign, ["a", "b", "c"], "campaign", null)).toEqual([
-    { key: "65", label: "Глава 65", chapter: 65, total: 1, hits: 1 },
-    { key: "64", label: "Глава 64", chapter: 64, total: 4, hits: 3 },
-    { key: "63", label: "Глава 63", chapter: 63, total: 1, hits: 1 },
+test("lists the distinct stages used in each campaign chapter", () => {
+  expect(getCampaignChapters(reportsForTest, ["a", "b", "c"])).toEqual([
+    { chapter: 65, levels: [1] },
+    { chapter: 64, levels: [21] },
+    { chapter: 63, levels: [60] },
   ]);
-  expect(getBreakdown(campaign, ["a"], "campaign", 64)).toEqual([
-    { key: "6421", label: "64–21", chapter: null, total: 3, hits: 3 },
+  expect(getCampaignChapters(reportsForTest, ["f"])).toEqual([
+    { chapter: 64, levels: [21, 22] },
   ]);
-  expect(getBreakdown(campaign, ["f"], "campaign", null)).toEqual([
-    { key: "64", label: "Глава 64", chapter: 64, total: 4, hits: 2 },
-  ]);
-  expect(getBreakdown(reportsForTest.slice(5), ["f"], "other", null)).toEqual([]);
-  expect(getBreakdown(reportsForTest.slice(5), ["a"], "other", null)).toEqual([
-    { key: "chronicles", label: "Хроники", chapter: null, total: 3, hits: 3 },
-    { key: "legacy", label: "Наследие", chapter: null, total: 2, hits: 2 },
+  expect(getCampaignChapters(reportsForTest, ["missing"])).toEqual([]);
+});
+
+test("groups other modes by their battle sample instead of mixing them into campaign chapters", () => {
+  expect(getModeBreakdown(reportsForTest, ["f"])).toEqual([]);
+  expect(getModeBreakdown(reportsForTest, ["a"])).toEqual([
+    { key: "chronicles", label: "Хроники", total: 3, hits: 3 },
+    { key: "legacy", label: "Наследие", total: 2, hits: 2 },
   ]);
 });
 
@@ -76,6 +77,17 @@ test("the public snapshot carries all reviewed reports and only supported hero i
     totalReports: 7200,
     rows: expect.arrayContaining([expect.objectContaining({ key: "susanoo", reports: 4564, stages: 1732 })]),
   });
+  const stagesByChapter = getCampaignChapters(campaign, ["susanoo"]);
+  expect(stagesByChapter).toHaveLength(37);
+  expect(stagesByChapter.reduce((count, { levels }) => count + levels.length, 0)).toBe(1732);
+  expect(stagesByChapter.find(({ chapter }) => chapter === 69)?.levels).toHaveLength(29);
+
+  const repeatedStage = filterReports(campaign, "campaign", { from: 5119, to: 5119 });
+  expect(getRanking(repeatedStage, "heroes", "reports").rows).toContainEqual({
+    key: "susanoo", heroes: ["susanoo"], reports: 2, stages: 1,
+  });
+  expect(getCampaignChapters(repeatedStage, ["susanoo"])).toEqual([{ chapter: 51, levels: [19] }]);
+
   const parsed = parseRange("64-21", "64-21");
   if (!parsed.ok) throw new Error("expected valid range");
   const filtered = filterReports(campaign, "campaign", parsed.range);
