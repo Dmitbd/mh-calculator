@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Fragment, memo, useCallback, useMemo, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 
 import { getHeroById, heroRoles } from "@/features/game-data/heroes";
 import { AppImage } from "@/shared/ui/AppImage";
@@ -18,7 +18,7 @@ import {
   type Report,
 } from "../model/popularity";
 
-const pageSize = 12;
+const wideLayoutMinWidth = 1024;
 const number = new Intl.NumberFormat("ru");
 const levelForms = new Intl.PluralRules("ru");
 const modes = { campaign: "Кампания", other: "Другое" } as const;
@@ -129,7 +129,7 @@ function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: 
   return (
     <>
       <Text accessibilityRole="header" style={styles.subheading}>По главам</Text>
-      <ScrollView nestedScrollEnabled style={styles.chart} contentContainerStyle={styles.chapters}>
+      <View style={styles.chapters} testID="popularity-chapters">
         {chapters.map(({ chapter, levels }) => {
           const expanded = chapter === expandedChapter;
           const action = expanded ? "Скрыть уровни" : "Показать уровни";
@@ -161,7 +161,7 @@ function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: 
             </View>
           );
         })}
-      </ScrollView>
+      </View>
     </>
   );
 }
@@ -173,7 +173,7 @@ function OtherModes({ selection, heroes }: { selection: Report[]; heroes: string
     <>
       <Text accessibilityRole="header" style={styles.subheading}>По режимам</Text>
       <Text style={styles.caption}>Боёв с {member} / всего.</Text>
-      <ScrollView nestedScrollEnabled style={styles.chart} contentContainerStyle={styles.chartRows}>
+      <View style={styles.chartRows}>
         {groups.map((group) => (
           <View key={group.key} style={styles.chartRow}>
             <Text style={styles.chartLabel}>{group.label}</Text>
@@ -181,7 +181,7 @@ function OtherModes({ selection, heroes }: { selection: Report[]; heroes: string
             <Text style={styles.chartCount}>{formatCount(group.hits)} / {formatCount(group.total)}</Text>
           </View>
         ))}
-      </ScrollView>
+      </View>
     </>
   );
 }
@@ -212,8 +212,73 @@ function Breakdown({
   );
 }
 
+const RankingCard = memo(function RankingCard({
+  row, rank, wide, selected, onSelect,
+}: {
+  row: RankingRow;
+  rank: number;
+  wide: boolean;
+  selected: boolean;
+  onSelect: (key: string) => void;
+}) {
+  const name = rosterLabel(row.heroes);
+  const testID = `popularity-item-${row.key}`;
+  const style = [styles.entry, selected && styles.selectedEntry];
+  const content = (
+    <>
+      <View style={styles.entryTitle}>
+        <Text style={[styles.rank, row.heroes.length > 1 && styles.lineupRank]}>{rank}</Text>
+        <Roster ids={row.heroes} />
+      </View>
+      <View style={styles.entryStats}>
+        <View style={[styles.entryStat, !wide && styles.stackedStat]}>
+          <Text style={styles.caption}>Использовался</Text>
+          <Text style={styles.entryCount}>{formatCount(row.reports)}</Text>
+        </View>
+        <View style={[styles.entryStat, !wide && styles.stackedStat]}>
+          <Text style={styles.caption}>Пройденные уровни</Text>
+          <Text style={styles.entryCount}>{formatCount(row.stages)}</Text>
+        </View>
+      </View>
+    </>
+  );
+
+  if (wide) {
+    return (
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        accessibilityHint="Показать, где используют"
+        accessibilityState={{ selected }}
+        onPress={() => onSelect(row.key)}
+        style={style}
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  const action = selected ? "Скрыть детали" : "Где используют";
+  return (
+    <View testID={testID} style={style}>
+      {content}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${action} — ${name}`}
+        aria-expanded={selected}
+        onPress={() => onSelect(row.key)}
+        style={[styles.choice, styles.chapterButton, selected && styles.activeChoice]}
+      >
+        <Text style={[styles.choiceText, styles.activeChoiceText]}>{action}</Text>
+        <View style={[styles.chevron, selected && styles.chevronUp]} />
+      </Pressable>
+    </View>
+  );
+});
+
 export function PopularityContent() {
-  const desktop = useWindowDimensions().width >= 900;
+  const wide = useWindowDimensions().width >= wideLayoutMinWidth;
   const [mode, setMode] = useState<ModeFilter>("campaign");
   const [view, setView] = useState<keyof typeof views>("heroes");
   const [lineupSize, setLineupSize] = useState<keyof typeof lineupSizes>("teams");
@@ -226,31 +291,31 @@ export function PopularityContent() {
   const [range, setRange] = useState(allStages);
   const [rangeError, setRangeError] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [limit, setLimit] = useState(pageSize);
 
   const selection = useMemo(() => filterReports(reports, mode, range), [mode, range]);
   const { rows, totalReports } = useMemo(
     () => getRanking(selection, kind, sort), [selection, kind, sort],
   );
-  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
-  const roleRanking = view === "heroes" && role !== "all"
-    ? rows.filter(({ heroes }) => getHeroById(heroes[0])?.role === role)
-    : rows;
-  const matching = roleRanking.map((row, index) => ({ row, rank: index + 1 })).filter(({ row }) => {
-    if (!words.length) return true;
-    const names = row.heroes.map((id) => {
-      const hero = getHeroById(id);
-      return hero ? `${hero.name.ru} ${hero.name.en}` : id;
-    }).join(" ");
-    return words.every((word) => normalize(names).includes(word));
-  });
+  const matching = useMemo(() => {
+    const words = normalize(query).trim().split(/\s+/).filter(Boolean);
+    const roleRanking = view === "heroes" && role !== "all"
+      ? rows.filter(({ heroes }) => getHeroById(heroes[0])?.role === role)
+      : rows;
+    return roleRanking.map((row, index) => ({ row, rank: index + 1 })).filter(({ row }) => {
+      if (!words.length) return true;
+      const names = row.heroes.map((id) => {
+        const hero = getHeroById(id);
+        return hero ? `${hero.name.ru} ${hero.name.en}` : id;
+      }).join(" ");
+      return words.every((word) => normalize(names).includes(word));
+    });
+  }, [query, role, rows, view]);
   const selected = matching.find(({ row }) => row.key === selectedKey)?.row ??
-    (desktop ? matching[0]?.row : undefined);
+    (wide ? matching[0]?.row : undefined);
+  const selectRow = useCallback((key: string) => {
+    setSelectedKey((previous) => !wide && previous === key ? null : key);
+  }, [wide]);
 
-  const resetSelection = () => {
-    setSelectedKey(null);
-    setLimit(pageSize);
-  };
   const applyRange = () => {
     const result = parseRange(from, to);
     if (!result.ok) {
@@ -261,14 +326,12 @@ export function PopularityContent() {
     }
     setRange(result.range);
     setRangeError("");
-    setLimit(pageSize);
   };
   const resetRange = () => {
     setFrom("");
     setTo("");
     setRange(allStages);
     setRangeError("");
-    setLimit(pageSize);
   };
   const detail = selected && (
     <Breakdown
@@ -284,7 +347,7 @@ export function PopularityContent() {
     <>
       <View style={styles.panel}>
         <Text accessibilityRole="header" style={styles.heading}>Популярность по проходкам</Text>
-        <Choices options={modes} value={mode} onChange={(next) => { setMode(next); resetSelection(); }} />
+        <Choices options={modes} value={mode} onChange={(next) => { setMode(next); setSelectedKey(null); }} />
         {mode === "campaign" ? (
           <View style={styles.range}>
             <View style={styles.rangeRow}>
@@ -338,23 +401,23 @@ export function PopularityContent() {
         <Text style={styles.notice}>В выборке меньше 20 проходок. Рейтинг может сильно меняться от нескольких новых боёв.</Text>
       )}
 
-      <View style={[styles.workspace, desktop && styles.workspaceDesktop]}>
+      <View style={[styles.workspace, wide && styles.workspaceWide]}>
         <View style={[styles.panel, styles.ranking]} testID="popularity-ranking">
-          <Choices options={views} value={view} onChange={(next) => { setView(next); resetSelection(); }} />
+          <Choices options={views} value={view} onChange={(next) => { setView(next); setSelectedKey(null); }} />
           {view === "heroes" ? (
             <View testID="popularity-roles">
-              <Choices options={roles} value={role} onChange={(next) => { setRole(next); resetSelection(); }} />
+              <Choices options={roles} value={role} onChange={(next) => { setRole(next); setSelectedKey(null); }} />
             </View>
           ) : (
             <View testID="popularity-sizes">
-              <Choices options={lineupSizes} value={lineupSize} onChange={(next) => { setLineupSize(next); resetSelection(); }} />
+              <Choices options={lineupSizes} value={lineupSize} onChange={(next) => { setLineupSize(next); setSelectedKey(null); }} />
             </View>
           )}
           <View style={styles.searchRow}>
             <TextInput
               accessibilityLabel="Поиск по героям"
               autoCorrect={false}
-              onChangeText={(text) => { setQuery(text); setLimit(pageSize); }}
+              onChangeText={setQuery}
               placeholder="Найти героя по имени"
               placeholderTextColor="#756551"
               value={query}
@@ -364,7 +427,7 @@ export function PopularityContent() {
               <Choices
                 options={sorts}
                 value={sort}
-                onChange={(next) => { setSort(next); setLimit(pageSize); }}
+                onChange={setSort}
               />
             </View>
           </View>
@@ -377,32 +440,10 @@ export function PopularityContent() {
           {kind === "teams" && <Text style={styles.caption}>В пятёрках учитывается набор героев без позиций.</Text>}
           {kind === "cores" && <Text style={styles.caption}>Тройка может повторяться в разных пятёрках. Позиции героев не учитываются.</Text>}
           <View style={styles.entries}>
-            {matching.slice(0, limit).map(({ row, rank }) => (
+            {matching.map(({ row, rank }) => (
               <Fragment key={row.key}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={rosterLabel(row.heroes)}
-                  accessibilityHint="Показать, где используют"
-                  accessibilityState={{ selected: selected?.key === row.key }}
-                  onPress={() => setSelectedKey(desktop || selectedKey !== row.key ? row.key : null)}
-                  style={[styles.entry, selected?.key === row.key && styles.selectedEntry]}
-                >
-                  <View style={styles.entryTitle}>
-                    <Text style={[styles.rank, row.heroes.length > 1 && styles.lineupRank]}>{rank}</Text>
-                    <Roster ids={row.heroes} />
-                  </View>
-                  <View style={styles.entryStats}>
-                    <View style={[styles.entryStat, !desktop && styles.stackedStat]}>
-                      <Text style={styles.caption}>Использовался</Text>
-                      <Text style={styles.entryCount}>{formatCount(row.reports)}</Text>
-                    </View>
-                    <View style={[styles.entryStat, !desktop && styles.stackedStat]}>
-                      <Text style={styles.caption}>Пройденные уровни</Text>
-                      <Text style={styles.entryCount}>{formatCount(row.stages)}</Text>
-                    </View>
-                  </View>
-                </Pressable>
-                {!desktop && selected?.key === row.key && detail}
+                <RankingCard row={row} rank={rank} wide={wide} selected={selected?.key === row.key} onSelect={selectRow} />
+                {!wide && selected?.key === row.key && detail}
               </Fragment>
             ))}
           </View>
@@ -411,14 +452,9 @@ export function PopularityContent() {
               {totalReports ? "По этому запросу ничего не найдено." : "В выбранном диапазоне нет проходок."}
             </Text>
           )}
-          {limit < matching.length && (
-            <Pressable accessibilityRole="button" onPress={() => setLimit(limit + pageSize)} style={styles.choice}>
-              <Text style={styles.choiceText}>Показать ещё</Text>
-            </Pressable>
-          )}
         </View>
 
-        {desktop && detail}
+        {wide && detail && <View style={styles.sidebar}>{detail}</View>}
       </View>
     </>
   );
@@ -454,7 +490,8 @@ const styles = StyleSheet.create({
   metric: { flex: 1, minWidth: 0, gap: 3, justifyContent: "space-between" },
   metricValue: { fontSize: 21, lineHeight: 25, fontWeight: "800", color: ink, fontVariant: ["tabular-nums"] },
   workspace: { gap: 14 },
-  workspaceDesktop: { flexDirection: "row", alignItems: "flex-start" },
+  workspaceWide: { flexDirection: "row", alignItems: "flex-start" },
+  sidebar: { width: 384, maxWidth: "42%" },
   ranking: { flex: 1, minWidth: 0 },
   searchRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
   search: { flex: 1, minWidth: 170 },
@@ -474,11 +511,10 @@ const styles = StyleSheet.create({
   lineupName: { width: "100%", textAlign: "center", fontSize: 12, lineHeight: 16, fontWeight: "700", color: ink },
   track: { height: 6, minWidth: 0, flexGrow: 1, backgroundColor: "#e8d9c7", borderRadius: 5, overflow: "hidden" },
   fill: { height: 6, borderRadius: 5, backgroundColor: "#a45334" },
-  detail: { width: "100%", maxWidth: 384, alignSelf: "stretch" },
+  detail: { width: "100%" },
   detailTitle: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7 },
   detailName: { flex: 1, minWidth: 104, color: ink, fontWeight: "800", fontSize: 19, lineHeight: 23 },
   eyebrow: { fontSize: 13, color: muted, fontWeight: "700" },
-  chart: { maxHeight: 355 },
   chapters: { gap: 6 },
   chapter: { borderWidth: 1, borderColor: line, borderRadius: 10, padding: 8, gap: 8, backgroundColor: "#fffdf9" },
   chapterHeader: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 7 },

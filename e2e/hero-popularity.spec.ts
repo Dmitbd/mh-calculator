@@ -11,9 +11,10 @@ test("opens ranking from Home and filters the mobile campaign", async ({ page })
   await expect(page).toHaveURL(/\/hero-popularity\/?$/);
   await expect(page.getByText("Популярность по проходкам")).toBeVisible();
   const ranking = page.getByTestId("popularity-ranking");
-  await expect(ranking.getByRole("button", { name: "Сусаноо" }).getByText("4 564")).toBeVisible();
-  await expect(ranking.getByRole("button", { name: "Сусаноо" }).getByText("1 732")).toBeVisible();
-  await ranking.getByRole("button", { name: "Сусаноо" }).click();
+  await expect(ranking.getByTestId("popularity-item-susanoo").getByText("4 564")).toBeVisible();
+  await expect(ranking.getByTestId("popularity-item-susanoo").getByText("1 732")).toBeVisible();
+  await expect(page.getByTestId("popularity-detail")).toHaveCount(0);
+  await ranking.getByTestId("popularity-item-susanoo").getByRole("button", { name: "Где используют — Сусаноо" }).click();
   const detail = page.getByTestId("popularity-detail");
   const chapter69 = detail.getByTestId("popularity-chapter-69");
   await expect(chapter69.getByText("29 уровней", { exact: true })).toBeVisible();
@@ -26,14 +27,14 @@ test("opens ranking from Home and filters the mobile campaign", async ({ page })
   await page.getByLabel("От этапа").fill("64-21");
   await page.getByLabel("До этапа").fill("64-21");
   await page.getByRole("button", { name: "Применить" }).click();
-  await expect(ranking.getByRole("button", { name: "Сусаноо" }).getByText("5", { exact: true })).toBeVisible();
+  await expect(ranking.getByTestId("popularity-item-susanoo").getByText("5", { exact: true })).toBeVisible();
   await expect(chapter64.getByText("1 уровень", { exact: true })).toBeVisible();
   await chapter64.getByRole("button", { name: "Показать уровни главы 64" }).click();
   await expect(chapter64.getByText("64–21", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "Другое" }).click();
   await expect(page.getByLabel("От этапа")).toHaveCount(0);
   await expect(page.getByText(/Данные о других режимах неполные/)).toBeVisible();
-  await expect(ranking.getByRole("button", { name: "Исида" }).getByText("174", { exact: true })).toBeVisible();
+  await expect(ranking.getByTestId("popularity-item-iset").getByText("174", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -53,8 +54,8 @@ test("switches between hero roles and lineup sizes and places names under portra
 
   const roles = page.getByTestId("popularity-roles");
   await roles.getByRole("button", { name: "Поддержка" }).click();
-  await expect(ranking.getByRole("button", { name: "Сусаноо" })).toHaveCount(0);
-  await expect(ranking.getByRole("button", { name: "Исида" })).toBeVisible();
+  await expect(ranking.getByTestId("popularity-item-susanoo")).toHaveCount(0);
+  await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
   await ranking.getByRole("button", { name: "Построения" }).click();
   await expect(roles).toHaveCount(0);
   const sizes = page.getByTestId("popularity-sizes");
@@ -75,6 +76,40 @@ test("switches between hero roles and lineup sizes and places names under portra
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await ranking.getByRole("button", { name: "Герои" }).click();
   await expect(sizes).toHaveCount(0);
-  await expect(ranking.getByRole("button", { name: "Исида" })).toBeVisible();
-  await expect(ranking.getByRole("button", { name: "Сусаноо" })).toHaveCount(0);
+  await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
+  await expect(ranking.getByTestId("popularity-item-susanoo")).toHaveCount(0);
+});
+
+test("uses one scrolling page and explicit card details on a narrow desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 971, height: 831 });
+  await page.goto("/mh-calculator/hero-popularity");
+  const ranking = page.getByTestId("popularity-ranking");
+  const card = ranking.getByTestId("popularity-item-susanoo");
+  const detail = page.getByTestId("popularity-detail");
+  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(57);
+  await expect(detail).toHaveCount(0);
+  await card.getByRole("button", { name: "Где используют — Сусаноо" }).click();
+  await expect(detail).toBeVisible();
+  expect(await card.evaluate(node => node.nextElementSibling?.getAttribute("data-testid"))).toBe("popularity-detail");
+  const chapters = detail.getByTestId("popularity-chapters");
+  await expect(chapters.getByTestId(/^popularity-chapter-/)).toHaveCount(37);
+  expect(await chapters.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+  await card.getByRole("button", { name: "Скрыть детали — Сусаноо" }).click();
+  await expect(detail).toHaveCount(0);
+  await ranking.getByTestId("popularity-roles").getByRole("button", { name: "Поддержка" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
+  await expect(ranking.getByRole("button", { name: "Показать ещё" })).toHaveCount(0);
+});
+
+test("shows all campaign lineups and cores without a load-more action", async ({ page }) => {
+  await page.goto("/mh-calculator/hero-popularity");
+  const ranking = page.getByTestId("popularity-ranking");
+  await ranking.getByRole("button", { name: "Построения" }).click();
+  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(1133);
+  await ranking.getByRole("button", { name: "По 3" }).click();
+  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(2343);
+  await expect(ranking.getByRole("button", { name: "Показать ещё" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Другое" }).click();
+  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(746);
 });

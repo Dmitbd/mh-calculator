@@ -23,6 +23,9 @@ function renderScreen() {
   );
 }
 
+const card = (id: string) => screen.getByTestId(`popularity-item-${id}`);
+const openDetails = (id: string) => fireEvent.press(within(card(id)).getByText("Где используют"));
+
 function changeRange(from: string, to: string) {
   fireEvent.changeText(screen.getByLabelText("От этапа"), from);
   fireEvent.changeText(screen.getByLabelText("До этапа"), to);
@@ -33,29 +36,30 @@ test("shows the reviewed campaign by default and switches to Other without stage
   renderScreen();
   await screen.findByText("Популярность по проходкам");
   expect(screen.queryByText("Проходки в выборке")).toBeNull();
+  expect(screen.getAllByTestId(/^popularity-item-/)).toHaveLength(57);
+  expect(screen.queryByRole("button", { name: "Показать ещё" })).toBeNull();
   expect(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: "Использовался" })).toBeTruthy();
   expect(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: "Пройденные уровни" })).toBeTruthy();
-  const leader = screen.getByRole("button", { name: "Сусаноо" });
+  const leader = card("susanoo");
   expect(within(leader).getByText("4 564")).toBeTruthy();
   expect(within(leader).getByText("1 732")).toBeTruthy();
   expect(within(leader).queryByText(/%/)).toBeNull();
   changeRange("64-21", "64-21");
-  expect(within(screen.getByRole("button", { name: "Сусаноо" })).getByText("5")).toBeTruthy();
+  expect(within(card("susanoo")).getByText("5")).toBeTruthy();
 
   fireEvent.press(screen.getByRole("button", { name: "Другое" }));
   expect(screen.queryByLabelText("От этапа")).toBeNull();
   expect(screen.queryByLabelText("До этапа")).toBeNull();
   expect(screen.getByText(/Данные о других режимах неполные/)).toBeTruthy();
-  expect(within(screen.getByRole("button", { name: "Исида" })).getByText("174")).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "Исида" }));
+  expect(within(card("iset")).getByText("174")).toBeTruthy();
+  openDetails("iset");
   const detail = within(screen.getByTestId("popularity-detail"));
   expect(detail.getByText("По режимам")).toBeTruthy();
   expect(detail.getByText("Хроники")).toBeTruthy();
   expect(detail.getByText("42 / 86")).toBeTruthy();
 
-
   fireEvent.press(screen.getByRole("button", { name: "Кампания" }));
-  expect(within(screen.getByRole("button", { name: "Сусаноо" })).getByText("5")).toBeTruthy();
+  expect(within(card("susanoo")).getByText("5")).toBeTruthy();
 });
 
 test("supports inclusive chapter ranges, validation, reset, and empty search", async () => {
@@ -63,19 +67,19 @@ test("supports inclusive chapter ranges, validation, reset, and empty search", a
   await screen.findByText("Популярность по проходкам");
 
   changeRange("64", "64");
-  expect(within(screen.getByRole("button", { name: "Пандора" })).getByText("232")).toBeTruthy();
+  expect(within(card("pandora")).getByText("232")).toBeTruthy();
   changeRange("64", "63");
   expect(screen.getByRole("alert")).toHaveTextContent("Начальный этап позже конечного.");
-  expect(within(screen.getByRole("button", { name: "Пандора" })).getByText("232")).toBeTruthy();
+  expect(within(card("pandora")).getByText("232")).toBeTruthy();
   changeRange("пример", "");
   expect(screen.getByRole("alert")).toHaveTextContent(/Укажи главу/);
   fireEvent.press(screen.getByRole("button", { name: "Сбросить" }));
-  expect(within(screen.getByRole("button", { name: "Сусаноо" })).getByText("4 564")).toBeTruthy();
+  expect(within(card("susanoo")).getByText("4 564")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 
   fireEvent.changeText(screen.getByLabelText("Поиск по героям"), "sUsAnoO");
   const list = screen.getByTestId("popularity-ranking");
-  expect(within(list).getByRole("button", { name: "Сусаноо" })).toBeTruthy();
+  expect(within(list).getByTestId("popularity-item-susanoo")).toBeTruthy();
   fireEvent.changeText(screen.getByLabelText("Поиск по героям"), "zzzzzz");
   expect(screen.getByText("По этому запросу ничего не найдено.")).toBeTruthy();
   changeRange("999", "999");
@@ -85,12 +89,14 @@ test("supports inclusive chapter ranges, validation, reset, and empty search", a
 test("opens chapter and level details and keeps both composition rankings", async () => {
   renderScreen();
   await screen.findByText("Популярность по проходкам");
-  fireEvent.press(screen.getByRole("button", { name: "Сусаноо" }));
+  expect(screen.queryByTestId("popularity-detail")).toBeNull();
+  openDetails("susanoo");
   const detail = screen.getByTestId("popularity-detail");
   const chapter69 = within(detail).getByTestId("popularity-chapter-69");
   expect(within(chapter69).getByText("29 уровней")).toBeTruthy();
   expect(within(chapter69).queryByText("39 / 172")).toBeNull();
   expect(within(detail).queryByText("Глава 70")).toBeNull();
+  expect(within(detail).getByText("Глава 3")).toBeTruthy();
   const chapter64 = within(detail).getByTestId("popularity-chapter-64");
   expect(within(chapter64).queryByText("64–21")).toBeNull();
   fireEvent.press(within(chapter64).getByRole("button", { name: "Показать уровни главы 64" }));
@@ -98,6 +104,7 @@ test("opens chapter and level details and keeps both composition rankings", asyn
   expect(within(chapter69).getByText("Глава 69")).toBeTruthy();
   fireEvent.press(within(chapter64).getByRole("button", { name: "Скрыть уровни главы 64" }));
   expect(within(chapter64).queryByText("64–21")).toBeNull();
+  changeRange("51-19", "51-19");
   fireEvent.press(screen.getByRole("button", { name: "Построения" }));
   expect(screen.queryByTestId("popularity-roles")).toBeNull();
   expect(screen.getByRole("button", { name: "По 5", selected: true })).toBeTruthy();
@@ -111,7 +118,7 @@ test("opens chapter and level details and keeps both composition rankings", asyn
   expect(within(screen.getAllByTestId("popularity-lineup")[0]).getAllByTestId("popularity-member")).toHaveLength(3);
   expect(screen.getByText(/Тройка может повторяться/)).toBeTruthy();
   fireEvent.press(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: "Пройденные уровни" }));
-  fireEvent.press(screen.getByRole("button", { name: "Показать ещё" }));
+  expect(screen.queryByRole("button", { name: "Показать ещё" })).toBeNull();
 });
 
 test("offers a retry when the report chunk cannot load", async () => {
@@ -131,12 +138,13 @@ test("shows role filters only for heroes and ranks within the selected role", as
 
   const roles = within(screen.getByTestId("popularity-roles"));
   fireEvent.press(roles.getByRole("button", { name: "Поддержка" }));
-  expect(screen.queryByRole("button", { name: "Сусаноо" })).toBeNull();
-  expect(within(screen.getByRole("button", { name: "Исида" })).getByText("1")).toBeTruthy();
+  expect(screen.queryByTestId("popularity-item-susanoo")).toBeNull();
+  expect(within(card("iset")).getByText("1")).toBeTruthy();
   fireEvent.press(roles.getByRole("button", { name: "Маг" }));
-  expect(screen.queryByRole("button", { name: "Исида" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Прометей" })).toBeTruthy();
+  expect(screen.queryByTestId("popularity-item-iset")).toBeNull();
+  expect(card("prometheus")).toBeTruthy();
 
+  changeRange("64-21", "64-21");
   fireEvent.press(screen.getByRole("button", { name: "Построения" }));
   expect(screen.queryByTestId("popularity-roles")).toBeNull();
   expect(screen.getByTestId("popularity-sizes")).toBeTruthy();
@@ -144,5 +152,5 @@ test("shows role filters only for heroes and ranks within the selected role", as
   expect(screen.queryByTestId("popularity-sizes")).toBeNull();
   expect(roles.getByRole("button", { name: "Маг", selected: true })).toBeTruthy();
   fireEvent.press(roles.getByRole("button", { name: "Все роли" }));
-  expect(screen.getByRole("button", { name: "Сусаноо" })).toBeTruthy();
+  expect(card("susanoo")).toBeTruthy();
 });
