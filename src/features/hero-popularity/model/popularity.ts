@@ -142,19 +142,39 @@ export function getRanking(
   return { rows, totalReports };
 }
 
-export function getCampaignChapters(reports: readonly Report[], heroes: readonly string[]) {
-  const chapters = new Map<number, Set<number>>();
-  for (const report of reports) {
-    if (report.mode !== "campaign" || report.chapter === null ||
-        !heroes.every((hero) => report.heroes.includes(hero))) continue;
+type LevelUsage = { level: number; hits: number; total: number };
 
-    const levels = chapters.get(report.chapter) ?? new Set<number>();
-    levels.add(report.level);
-    chapters.set(report.chapter, levels);
+export function getCampaignChapters(reports: readonly Report[], heroes: readonly string[]) {
+  const chapters = new Map<number, { hits: number; total: number; levels: Map<number, LevelUsage> }>();
+  for (const report of reports) {
+    if (report.mode !== "campaign" || report.chapter === null) continue;
+
+    const chapter = chapters.get(report.chapter) ?? { hits: 0, total: 0, levels: new Map<number, LevelUsage>() };
+    const level = chapter.levels.get(report.level) ?? { level: report.level, hits: 0, total: 0 };
+    chapter.total += report.count;
+    level.total += report.count;
+    if (heroes.every((hero) => report.heroes.includes(hero))) {
+      chapter.hits += report.count;
+      level.hits += report.count;
+    }
+    chapter.levels.set(report.level, level);
+    chapters.set(report.chapter, chapter);
   }
+
   return [...chapters]
+    .filter(([, { hits }]) => hits > 0)
     .sort(([a], [b]) => b - a)
-    .map(([chapter, levels]) => ({ chapter, levels: [...levels].sort((a, b) => a - b) }));
+    .map(([chapter, { hits, total, levels }]) => {
+      const usedLevels = [...levels.values()].filter((level) => level.hits > 0);
+      return {
+        chapter,
+        hits,
+        total,
+        levels: usedLevels.map(({ level }) => level).sort((a, b) => a - b),
+        repeats: usedLevels.filter((level) => level.hits > 1)
+          .sort((a, b) => b.hits - a.hits || a.level - b.level),
+      };
+    });
 }
 
 export function getModeBreakdown(

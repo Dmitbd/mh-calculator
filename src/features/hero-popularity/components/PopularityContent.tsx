@@ -122,17 +122,29 @@ function ShareBar({ hits, total }: { hits: number; total: number }) {
   );
 }
 
+function UsageLine({ label, hits, total }: { label?: string; hits: number; total: number }) {
+  return (
+    <View style={styles.chartRow}>
+      {label && <Text style={styles.chartLabel}>{label}</Text>}
+      <ShareBar hits={hits} total={total} />
+      <Text style={styles.chartCount}>{formatCount(hits)} / {formatCount(total)}</Text>
+    </View>
+  );
+}
+
 function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: string[] }) {
   const [expandedChapter, setExpandedChapter] = useState<number | null>(null);
   const chapters = useMemo(() => getCampaignChapters(selection, heroes), [selection, heroes]);
+  const member = heroes.length === 1 ? "героем" : "составом";
 
   return (
     <>
       <Text accessibilityRole="header" style={styles.subheading}>По главам</Text>
+      <Text style={styles.caption}>Боёв с {member} / всего.</Text>
       <View style={styles.chapters} testID="popularity-chapters">
-        {chapters.map(({ chapter, levels }) => {
+        {chapters.map(({ chapter, levels, hits, total, repeats }) => {
           const expanded = chapter === expandedChapter;
-          const action = expanded ? "Скрыть уровни" : "Показать уровни";
+          const action = expanded ? "Скрыть повторы" : "Показать повторы";
           return (
             <View key={chapter} style={styles.chapter} testID={`popularity-chapter-${chapter}`}>
               <View style={styles.chapterHeader}>
@@ -140,21 +152,30 @@ function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: 
                   <Text style={styles.chapterTitle}>Глава {chapter}</Text>
                   <Text style={styles.caption}>{formatLevelCount(levels.length)}</Text>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${action} главы ${chapter}`}
-                  aria-expanded={expanded}
-                  onPress={() => setExpandedChapter(expanded ? null : chapter)}
-                  style={[styles.choice, styles.chapterButton, expanded && styles.activeChoice]}
-                >
-                  <Text style={[styles.choiceText, styles.activeChoiceText]}>{action}</Text>
-                  <View style={[styles.chevron, expanded && styles.chevronUp]} />
-                </Pressable>
+                {repeats.length > 0 && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${action} главы ${chapter}`}
+                    aria-expanded={expanded}
+                    onPress={() => setExpandedChapter(expanded ? null : chapter)}
+                    style={[styles.choice, styles.chapterButton, expanded && styles.activeChoice]}
+                  >
+                    <Text style={[styles.choiceText, styles.activeChoiceText]}>{action}</Text>
+                    <View style={[styles.chevron, expanded && styles.chevronUp]} />
+                  </Pressable>
+                )}
+              </View>
+              <UsageLine hits={hits} total={total} />
+              <View style={styles.levels}>
+                {levels.map((level) => (
+                  <Text key={level} style={styles.level}>{chapter}–{level}</Text>
+                ))}
               </View>
               {expanded && (
-                <View style={styles.levels}>
-                  {levels.map((level) => (
-                    <Text key={level} style={styles.level}>{chapter}–{level}</Text>
+                <View style={styles.repeatedLevels} testID={`popularity-level-frequency-${chapter}`}>
+                  <Text style={styles.caption}>Уровни по числу повторных проходок</Text>
+                  {repeats.map(({ level, hits: levelHits, total: levelTotal }) => (
+                    <UsageLine key={level} label={`${chapter}–${level}`} hits={levelHits} total={levelTotal} />
                   ))}
                 </View>
               )}
@@ -175,11 +196,7 @@ function OtherModes({ selection, heroes }: { selection: Report[]; heroes: string
       <Text style={styles.caption}>Боёв с {member} / всего.</Text>
       <View style={styles.chartRows}>
         {groups.map((group) => (
-          <View key={group.key} style={styles.chartRow}>
-            <Text style={styles.chartLabel}>{group.label}</Text>
-            <ShareBar hits={group.hits} total={group.total} />
-            <Text style={styles.chartCount}>{formatCount(group.hits)} / {formatCount(group.total)}</Text>
-          </View>
+          <UsageLine key={group.key} label={group.label} hits={group.hits} total={group.total} />
         ))}
       </View>
     </>
@@ -226,9 +243,23 @@ const RankingCard = memo(function RankingCard({
   const style = [styles.entry, selected && styles.selectedEntry];
   const content = (
     <>
-      <View style={styles.entryTitle}>
-        <Text style={[styles.rank, row.heroes.length > 1 && styles.lineupRank]}>{rank}</Text>
-        <Roster ids={row.heroes} />
+      <View style={styles.entryHeader}>
+        <View style={styles.entryTitle}>
+          <Text style={[styles.rank, row.heroes.length > 1 && styles.lineupRank]}>{rank}</Text>
+          <Roster ids={row.heroes} />
+        </View>
+        {!wide && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Инфо — ${name}`}
+            aria-expanded={selected}
+            onPress={() => onSelect(row.key)}
+            style={[styles.choice, styles.chapterButton, selected && styles.activeChoice]}
+          >
+            <Text style={[styles.choiceText, styles.activeChoiceText]}>Инфо</Text>
+            <View style={[styles.chevron, selected && styles.chevronUp]} />
+          </Pressable>
+        )}
       </View>
       <View style={styles.entryStats}>
         <View style={[styles.entryStat, !wide && styles.stackedStat]}>
@@ -259,22 +290,7 @@ const RankingCard = memo(function RankingCard({
     );
   }
 
-  const action = selected ? "Скрыть детали" : "Где используют";
-  return (
-    <View testID={testID} style={style}>
-      {content}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${action} — ${name}`}
-        aria-expanded={selected}
-        onPress={() => onSelect(row.key)}
-        style={[styles.choice, styles.chapterButton, selected && styles.activeChoice]}
-      >
-        <Text style={[styles.choiceText, styles.activeChoiceText]}>{action}</Text>
-        <View style={[styles.chevron, selected && styles.chevronUp]} />
-      </Pressable>
-    </View>
-  );
+  return <View testID={testID} style={style}>{content}</View>;
 });
 
 export function PopularityContent() {
@@ -498,9 +514,10 @@ const styles = StyleSheet.create({
   entries: { gap: 6 },
   entry: { gap: 6, padding: 9, borderRadius: 11, borderWidth: 1, borderColor: line, backgroundColor: "#fffdf9" },
   selectedEntry: { borderColor: accent, backgroundColor: "#f8ecdf" },
-  entryTitle: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4 },
+  entryHeader: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  entryTitle: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4 },
   rank: { minWidth: 17, fontVariant: ["tabular-nums"], color: muted, fontSize: 12 },
-  entryName: { flex: 1, minWidth: 116, color: ink, fontSize: 15, fontWeight: "700", lineHeight: 20 },
+  entryName: { flex: 1, minWidth: 76, color: ink, fontSize: 15, fontWeight: "700", lineHeight: 20 },
   entryStats: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 },
   entryStat: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 4, minWidth: 130 },
   stackedStat: { flexDirection: "column", alignItems: "flex-start", gap: 2 },
@@ -525,6 +542,7 @@ const styles = StyleSheet.create({
   chevronUp: { transform: [{ rotate: "225deg" }] },
   levels: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
   level: { fontSize: 13, color: ink, backgroundColor: "#f4e9dc", borderRadius: 6, paddingVertical: 3, paddingHorizontal: 6, fontVariant: ["tabular-nums"] },
+  repeatedLevels: { borderTopWidth: 1, borderColor: line, paddingTop: 6, gap: 3 },
   chartRows: { gap: 3 },
   chartRow: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2 },
   chartLabel: { width: 83, fontSize: 12, color: muted },

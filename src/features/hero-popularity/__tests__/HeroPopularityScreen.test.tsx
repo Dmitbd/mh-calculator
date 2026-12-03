@@ -24,7 +24,7 @@ function renderScreen() {
 }
 
 const card = (id: string) => screen.getByTestId(`popularity-item-${id}`);
-const openDetails = (id: string) => fireEvent.press(within(card(id)).getByText("Где используют"));
+const openDetails = (id: string) => fireEvent.press(within(card(id)).getByText("Инфо"));
 
 function changeRange(from: string, to: string) {
   fireEvent.changeText(screen.getByLabelText("От этапа"), from);
@@ -94,16 +94,20 @@ test("opens chapter and level details and keeps both composition rankings", asyn
   const detail = screen.getByTestId("popularity-detail");
   const chapter69 = within(detail).getByTestId("popularity-chapter-69");
   expect(within(chapter69).getByText("29 уровней")).toBeTruthy();
-  expect(within(chapter69).queryByText("39 / 172")).toBeNull();
+  expect(within(chapter69).getByText("39 / 172")).toBeTruthy();
+  expect(within(chapter69).getByText("69–4")).toBeTruthy();
+  expect(within(chapter69).queryByTestId("popularity-level-frequency-69")).toBeNull();
   expect(within(detail).queryByText("Глава 70")).toBeNull();
-  expect(within(detail).getByText("Глава 3")).toBeTruthy();
-  const chapter64 = within(detail).getByTestId("popularity-chapter-64");
-  expect(within(chapter64).queryByText("64–21")).toBeNull();
-  fireEvent.press(within(chapter64).getByRole("button", { name: "Показать уровни главы 64" }));
-  expect(within(chapter64).getAllByText("64–21")).toHaveLength(1);
-  expect(within(chapter69).getByText("Глава 69")).toBeTruthy();
-  fireEvent.press(within(chapter64).getByRole("button", { name: "Скрыть уровни главы 64" }));
-  expect(within(chapter64).queryByText("64–21")).toBeNull();
+  const chapter3 = within(detail).getByTestId("popularity-chapter-3");
+  expect(within(chapter3).queryByRole("button", { name: /повторы/i })).toBeNull();
+  fireEvent.press(within(chapter69).getByRole("button", { name: "Показать повторы главы 69" }));
+  const repeats = within(chapter69).getByTestId("popularity-level-frequency-69");
+  expect(within(repeats).getByText("69–1")).toBeTruthy();
+  expect(within(repeats).getByText("2 / 2")).toBeTruthy();
+  expect(within(repeats).queryByText("69–4")).toBeNull();
+  fireEvent.press(within(chapter69).getByRole("button", { name: "Скрыть повторы главы 69" }));
+  expect(within(chapter69).queryByTestId("popularity-level-frequency-69")).toBeNull();
+  expect(within(chapter69).getByText("69–4")).toBeTruthy();
   changeRange("51-19", "51-19");
   fireEvent.press(screen.getByRole("button", { name: "Построения" }));
   expect(screen.queryByTestId("popularity-roles")).toBeNull();
