@@ -142,39 +142,29 @@ export function getRanking(
   return { rows, totalReports };
 }
 
-type LevelUsage = { level: number; hits: number; total: number };
-
 export function getCampaignChapters(reports: readonly Report[], heroes: readonly string[]) {
-  const chapters = new Map<number, { hits: number; total: number; levels: Map<number, LevelUsage> }>();
+  const chapters = new Map<number, { hits: number; total: number; levels: Set<number> }>();
   for (const report of reports) {
     if (report.mode !== "campaign" || report.chapter === null) continue;
 
-    const chapter = chapters.get(report.chapter) ?? { hits: 0, total: 0, levels: new Map<number, LevelUsage>() };
-    const level = chapter.levels.get(report.level) ?? { level: report.level, hits: 0, total: 0 };
+    const chapter = chapters.get(report.chapter) ?? { hits: 0, total: 0, levels: new Set<number>() };
     chapter.total += report.count;
-    level.total += report.count;
     if (heroes.every((hero) => report.heroes.includes(hero))) {
       chapter.hits += report.count;
-      level.hits += report.count;
+      chapter.levels.add(report.level);
     }
-    chapter.levels.set(report.level, level);
     chapters.set(report.chapter, chapter);
   }
 
   return [...chapters]
     .filter(([, { hits }]) => hits > 0)
     .sort(([a], [b]) => b - a)
-    .map(([chapter, { hits, total, levels }]) => {
-      const usedLevels = [...levels.values()].filter((level) => level.hits > 0);
-      return {
-        chapter,
-        hits,
-        total,
-        levels: usedLevels.map(({ level }) => level).sort((a, b) => a - b),
-        repeats: usedLevels.filter((level) => level.hits > 1)
-          .sort((a, b) => b.hits - a.hits || a.level - b.level),
-      };
-    });
+    .map(([chapter, { hits, total, levels }]) => ({
+      chapter,
+      hits,
+      total,
+      levels: [...levels].sort((a, b) => a - b),
+    }));
 }
 
 export function getModeBreakdown(

@@ -101,11 +101,10 @@ test("opens chapter and level details and keeps both composition rankings", asyn
   expect(chapter69.getByText("69–4")).toBeTruthy();
   expect(chapter69.queryByRole("button")).toBeNull();
   expect(detail.queryByText("Глава 70")).toBeNull();
-  expect(within(detail.getByTestId("popularity-chapter-3")).queryByTestId("popularity-level-frequency-3")).toBeNull();
-  const repeats = within(chapter69.getByTestId("popularity-level-frequency-69"));
-  expect(repeats.getByText("69–1")).toBeTruthy();
-  expect(repeats.getByText("2 / 2")).toBeTruthy();
-  expect(repeats.queryByText("69–4")).toBeNull();
+  const chapter68 = within(detail.getByTestId("popularity-chapter-68"));
+  expect(chapter68.getByText("65 / 134")).toBeTruthy();
+  expect(chapter68.getAllByText("68–60")).toHaveLength(1);
+  expect(chapter68.queryByText("3 / 3")).toBeNull();
   changeRange("51-19", "51-19");
   fireEvent.press(screen.getByRole("button", { name: "Построения" }));
   expect(screen.queryByTestId("popularity-roles")).toBeNull();

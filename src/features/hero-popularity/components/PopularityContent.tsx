@@ -141,7 +141,7 @@ function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: 
       <Text accessibilityRole="header" style={styles.subheading}>По главам</Text>
       <Text style={styles.caption}>Боёв с {member} / всего.</Text>
       <View style={styles.chapters} testID="popularity-chapters">
-        {chapters.map(({ chapter, levels, hits, total, repeats }) => (
+        {chapters.map(({ chapter, levels, hits, total }) => (
           <View key={chapter} style={styles.chapter} testID={`popularity-chapter-${chapter}`}>
             <View style={styles.chapterMetadata}>
               <Text style={styles.chapterTitle}>Глава {chapter}</Text>
@@ -153,14 +153,6 @@ function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: 
                 <Text key={level} style={styles.level}>{chapter}–{level}</Text>
               ))}
             </View>
-            {repeats.length > 0 && (
-              <View style={styles.repeatedLevels} testID={`popularity-level-frequency-${chapter}`}>
-                <Text style={styles.caption}>Уровни по числу повторных проходок</Text>
-                {repeats.map(({ level, hits: levelHits, total: levelTotal }) => (
-                  <UsageLine key={level} label={`${chapter}–${level}`} hits={levelHits} total={levelTotal} />
-                ))}
-              </View>
-            )}
           </View>
         ))}
       </View>
@@ -406,7 +398,12 @@ export function PopularityContent() {
 
       <View style={[styles.workspace, wide && styles.workspaceWide]}>
         <View style={[styles.panel, styles.ranking]} testID="popularity-ranking">
-          <Choices options={views} value={view} onChange={(next) => { setView(next); setSelectedKey(null); }} />
+          <View style={styles.rankingToolbar}>
+            <Choices options={views} value={view} onChange={(next) => { setView(next); setSelectedKey(null); }} />
+            <View testID="popularity-sort">
+              <Choices options={sorts} value={sort} onChange={setSort} />
+            </View>
+          </View>
           {view === "heroes" ? (
             <View testID="popularity-roles">
               <Choices options={roles} value={role} onChange={(next) => { setRole(next); setSelectedKey(null); }} />
@@ -416,24 +413,15 @@ export function PopularityContent() {
               <Choices options={lineupSizes} value={lineupSize} onChange={(next) => { setLineupSize(next); setSelectedKey(null); }} />
             </View>
           )}
-          <View style={styles.searchRow}>
-            <TextInput
-              accessibilityLabel="Поиск по героям"
-              autoCorrect={false}
-              onChangeText={setQuery}
-              placeholder="Найти героя по имени"
-              placeholderTextColor="#756551"
-              value={query}
-              style={[styles.input, styles.search]}
-            />
-            <View testID="popularity-sort">
-              <Choices
-                options={sorts}
-                value={sort}
-                onChange={setSort}
-              />
-            </View>
-          </View>
+          <TextInput
+            accessibilityLabel="Поиск по героям"
+            autoCorrect={false}
+            onChangeText={setQuery}
+            placeholder="Найти героя по имени"
+            placeholderTextColor="#756551"
+            value={query}
+            style={styles.input}
+          />
           <Text style={styles.copy}>
             <Text style={styles.strong}>Использовался</Text> — сколько победных проходок было с {itemWith}. Повторные прохождения учитываются.
           </Text>
@@ -496,8 +484,7 @@ const styles = StyleSheet.create({
   workspaceWide: { flexDirection: "row", alignItems: "flex-start" },
   sidebar: { width: 384, maxWidth: "42%" },
   ranking: { flex: 1, minWidth: 0 },
-  searchRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
-  search: { flex: 1, minWidth: 170 },
+  rankingToolbar: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" },
   entries: { gap: 6 },
   entry: { gap: 6, padding: 9, borderRadius: 11, borderWidth: 1, borderColor: line, backgroundColor: "#fffdf9" },
   selectedEntry: { borderColor: accent, backgroundColor: "#f8ecdf" },
@@ -528,7 +515,6 @@ const styles = StyleSheet.create({
   chevronUp: { transform: [{ rotate: "225deg" }] },
   levels: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
   level: { fontSize: 13, color: ink, backgroundColor: "#f4e9dc", borderRadius: 6, paddingVertical: 3, paddingHorizontal: 6, fontVariant: ["tabular-nums"] },
-  repeatedLevels: { borderTopWidth: 1, borderColor: line, paddingTop: 6, gap: 3 },
   chartRows: { gap: 3 },
   chartRow: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2 },
   chartLabel: { width: 83, fontSize: 12, color: muted },

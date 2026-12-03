@@ -52,12 +52,12 @@ test("counts all reports and distinct stages separately for heroes, teams and co
 
 test("counts chapter and stage battles while listing each stage once", () => {
   expect(getCampaignChapters(reportsForTest, ["a", "b", "c"])).toEqual([
-    { chapter: 65, levels: [1], hits: 1, total: 1, repeats: [] },
-    { chapter: 64, levels: [21], hits: 3, total: 4, repeats: [{ level: 21, hits: 3, total: 3 }] },
-    { chapter: 63, levels: [60], hits: 1, total: 1, repeats: [] },
+    { chapter: 65, levels: [1], hits: 1, total: 1 },
+    { chapter: 64, levels: [21], hits: 3, total: 4 },
+    { chapter: 63, levels: [60], hits: 1, total: 1 },
   ]);
   expect(getCampaignChapters(reportsForTest, ["f"])).toEqual([
-    { chapter: 64, levels: [21, 22], hits: 2, total: 4, repeats: [] },
+    { chapter: 64, levels: [21, 22], hits: 2, total: 4 },
   ]);
   expect(getCampaignChapters(reportsForTest, ["missing"])).toEqual([]);
 });
@@ -83,15 +83,13 @@ test("the public snapshot carries all reviewed reports and only supported hero i
   const chapter69 = stagesByChapter.find(({ chapter }) => chapter === 69);
   expect(chapter69?.levels).toHaveLength(29);
   expect(chapter69).toMatchObject({ hits: 39, total: 172 });
-  expect(chapter69?.repeats).toHaveLength(10);
-  expect(chapter69?.repeats[0]).toEqual({ level: 1, hits: 2, total: 2 });
 
   const repeatedStage = filterReports(campaign, "campaign", { from: 5119, to: 5119 });
   expect(getRanking(repeatedStage, "heroes", "reports").rows).toContainEqual({
     key: "susanoo", heroes: ["susanoo"], reports: 2, stages: 1,
   });
   expect(getCampaignChapters(repeatedStage, ["susanoo"])).toEqual([
-    { chapter: 51, levels: [19], hits: 2, total: 4, repeats: [{ level: 19, hits: 2, total: 4 }] },
+    { chapter: 51, levels: [19], hits: 2, total: 4 },
   ]);
 
   const parsed = parseRange("64-21", "64-21");

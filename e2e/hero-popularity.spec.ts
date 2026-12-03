@@ -24,10 +24,10 @@ test("opens ranking from Home and filters the mobile campaign", async ({ page })
   await expect(chapter69.getByText("39 / 172", { exact: true })).toBeVisible();
   await expect(chapter69.getByText("69–4", { exact: true })).toBeVisible();
   await expect(chapter69.getByRole("button")).toHaveCount(0);
-  const frequency = chapter69.getByTestId("popularity-level-frequency-69");
-  await expect(frequency.getByText("69–1", { exact: true })).toBeVisible();
-  await expect(frequency.getByText("2 / 2", { exact: true })).toBeVisible();
-  await expect(frequency.getByText("69–4", { exact: true })).toHaveCount(0);
+  const chapter68 = detail.getByTestId("popularity-chapter-68");
+  await expect(chapter68.getByText("65 / 134", { exact: true })).toBeVisible();
+  await expect(chapter68.getByText("68–60", { exact: true })).toHaveCount(1);
+  await expect(chapter68.getByText("3 / 3", { exact: true })).toHaveCount(0);
   const chapter64 = detail.getByTestId("popularity-chapter-64");
   await page.getByLabel("От этапа").fill("64-21");
   await page.getByLabel("До этапа").fill("64-21");
@@ -49,10 +49,15 @@ test("opens ranking from Home and filters the mobile campaign", async ({ page })
 });
 
 test("switches between hero roles and lineup sizes and places names under portraits", async ({ page }) => {
-  await page.setViewportSize({ width: 1079, height: 923 });
+  await page.setViewportSize({ width: 1105, height: 1039 });
   await page.goto("/mh-calculator/hero-popularity");
   await expect(page.getByText("Популярность по проходкам")).toBeVisible();
   const ranking = page.getByTestId("popularity-ranking");
+  const sort = await ranking.getByTestId("popularity-sort").boundingBox();
+  const search = await ranking.getByLabel("Поиск по героям").boundingBox();
+  const panel = await ranking.boundingBox();
+  expect(sort && search && sort.y + sort.height <= search.y).toBe(true);
+  expect(search && panel && search.width >= panel.width - 36).toBe(true);
   await expect(page.getByText("Проходки в выборке", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/По опубликованным победным боям|Обе границы включены/)).toHaveCount(0);
   await expect(page.getByTestId("popularity-detail").getByTestId("popularity-chapter-70")).toHaveCount(0);
