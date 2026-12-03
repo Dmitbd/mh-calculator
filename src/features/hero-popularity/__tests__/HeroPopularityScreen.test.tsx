@@ -15,7 +15,7 @@ jest.mock("../screens/loadPopularityContent", () => ({
 }));
 
 import { act, fireEvent, render, screen, within, type RenderOptions } from "@testing-library/react-native";
-import { Dimensions, Platform, ScrollView } from "react-native";
+import { Dimensions, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import HeroPopularityScreen from "../screens/HeroPopularityScreen";
@@ -34,9 +34,25 @@ function renderScreen(options?: RenderOptions) {
 }
 
 const card = (id: string) => screen.getByTestId(`popularity-item-${id}`);
-const openDetails = (id: string) => fireEvent.press(within(card(id)).getByText("Инфо"));
+const openDetails = (id: string) => fireEvent.press(within(card(id)).getByRole("button", { name: /^Инфо/ }));
+const filterButton = () => screen.getByRole("button", { name: "Фильтры" });
+const openFilters = () => {
+  if (!screen.queryByTestId("popularity-filters")) fireEvent.press(filterButton());
+};
+
+function choose(label: string, current: string, choice: string) {
+  fireEvent.press(screen.getByRole("button", { name: `${label}: ${current}` }));
+  fireEvent.press(screen.getByRole("radio", { name: choice }));
+}
+
+function applyRole(current: string, next: string) {
+  openFilters();
+  choose("Роль", current, next);
+  fireEvent.press(screen.getByRole("button", { name: "Применить" }));
+}
 
 function changeRange(from: string, to: string) {
+  openFilters();
   fireEvent.changeText(screen.getByLabelText("От этапа"), from);
   fireEvent.changeText(screen.getByLabelText("До этапа"), to);
   fireEvent.press(screen.getByRole("button", { name: "Применить" }));
@@ -48,8 +64,8 @@ test("shows the reviewed campaign by default and switches to Other without stage
   expect(screen.queryByText("Проходки в выборке")).toBeNull();
   expect(screen.getAllByTestId(/^popularity-item-/)).toHaveLength(57);
   expect(screen.queryByRole("button", { name: "Показать ещё" })).toBeNull();
-  expect(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: "Использовался" })).toBeTruthy();
-  expect(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: "Пройденные уровни" })).toBeTruthy();
+  expect(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: "Проходки" })).toBeTruthy();
+  expect(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: /уровни/i })).toBeTruthy();
   const leader = card("susanoo");
   expect(within(leader).getByText("4 564")).toBeTruthy();
   expect(within(leader).getByText("1 732")).toBeTruthy();
@@ -57,7 +73,7 @@ test("shows the reviewed campaign by default and switches to Other without stage
   changeRange("64-21", "64-21");
   expect(within(card("susanoo")).getByText("5")).toBeTruthy();
 
-  fireEvent.press(screen.getByRole("button", { name: "Другое" }));
+  choose("Режим", "Кампания", "Другое");
   expect(screen.queryByLabelText("От этапа")).toBeNull();
   expect(screen.queryByLabelText("До этапа")).toBeNull();
   expect(screen.getByText(/Данные о других режимах неполные/)).toBeTruthy();
@@ -68,7 +84,7 @@ test("shows the reviewed campaign by default and switches to Other without stage
   expect(detail.getByText("Хроники")).toBeTruthy();
   expect(detail.getByText("42 / 86")).toBeTruthy();
 
-  fireEvent.press(screen.getByRole("button", { name: "Кампания" }));
+  choose("Режим", "Другое", "Кампания");
   expect(within(card("susanoo")).getByText("5")).toBeTruthy();
 });
 
@@ -99,6 +115,7 @@ test("supports inclusive chapter ranges, validation, reset, and empty search", a
 test("opens chapter and level details and keeps both composition rankings", async () => {
   renderScreen();
   await screen.findByText("Популярность по проходкам");
+  fireEvent(screen.getByTestId("popularity-ranking"), "layout", { nativeEvent: { layout: { width: 336 } } });
   expect(screen.queryByTestId("popularity-detail")).toBeNull();
   openDetails("susanoo");
   const detail = within(screen.getByTestId("popularity-detail"));
@@ -108,27 +125,35 @@ test("opens chapter and level details and keeps both composition rankings", asyn
   const chapter69 = within(detail.getByTestId("popularity-chapter-69"));
   expect(chapter69.getByText("29 уровней")).toBeTruthy();
   expect(chapter69.getByText("39 / 172")).toBeTruthy();
+  expect(chapter69.queryByText("69–4")).toBeNull();
+  fireEvent.press(chapter69.getByRole("button", { name: "Глава 69" }));
   expect(chapter69.getByText("69–4")).toBeTruthy();
-  expect(chapter69.queryByRole("button")).toBeNull();
   expect(detail.queryByText("Глава 70")).toBeNull();
   const chapter68 = within(detail.getByTestId("popularity-chapter-68"));
   expect(chapter68.getByText("65 / 134")).toBeTruthy();
+  fireEvent.press(chapter68.getByRole("button", { name: "Глава 68" }));
   expect(chapter68.getAllByText("68–60")).toHaveLength(1);
   expect(chapter68.queryByText("3 / 3")).toBeNull();
+  expect(chapter69.queryByText("69–4")).toBeNull();
+  choose("Выбрать главу", "Глава 69", "Глава 64");
+  expect(within(detail.getByTestId("popularity-chapter-64")).getByText("64–21")).toBeTruthy();
   changeRange("51-19", "51-19");
   fireEvent.press(screen.getByRole("button", { name: "Построения" }));
   expect(screen.queryByTestId("popularity-roles")).toBeNull();
-  expect(screen.getByRole("button", { name: "По 5", selected: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Размер состава: По 5" })).toBeTruthy();
   const firstLineup = screen.getAllByTestId("popularity-lineup")[0];
   const members = within(firstLineup).getAllByTestId("popularity-member");
   expect(members).toHaveLength(5);
-  expect(within(members[0]).getByText("Аполлон")).toBeTruthy();
+  expect(within(members[0]).queryByText("Аполлон")).toBeNull();
   expect(within(members[0]).getByTestId("popularity-member-icon")).toBeTruthy();
+  fireEvent.press(screen.getAllByRole("button", { name: /^Инфо/ })[0]);
+  expect(within(screen.getByTestId("popularity-detail")).getByText("Аполлон")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "Как считаются показатели" }));
   expect(screen.getByText(/сколько победных проходок было с этим составом/)).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "По 3" }));
+  choose("Размер состава", "По 5", "По 3");
   expect(within(screen.getAllByTestId("popularity-lineup")[0]).getAllByTestId("popularity-member")).toHaveLength(3);
   expect(screen.getByText(/Тройка может повторяться/)).toBeTruthy();
-  fireEvent.press(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: "Пройденные уровни" }));
+  fireEvent.press(within(screen.getByTestId("popularity-sort")).getByRole("button", { name: /уровни/i }));
   expect(screen.queryByRole("button", { name: "Показать ещё" })).toBeNull();
 });
 
@@ -147,22 +172,21 @@ test("shows role filters only for heroes and ranks within the selected role", as
   expect(screen.queryByText(/Обе границы включены/)).toBeNull();
   expect(screen.queryByTestId("popularity-sizes")).toBeNull();
 
-  const roles = within(screen.getByTestId("popularity-roles"));
-  fireEvent.press(roles.getByRole("button", { name: "Поддержка" }));
+  applyRole("Все роли", "Поддержка");
   expect(screen.queryByTestId("popularity-item-susanoo")).toBeNull();
   expect(within(card("iset")).getByText("1")).toBeTruthy();
-  fireEvent.press(roles.getByRole("button", { name: "Маг" }));
+  applyRole("Поддержка", "Маг");
   expect(screen.queryByTestId("popularity-item-iset")).toBeNull();
   expect(card("prometheus")).toBeTruthy();
 
   changeRange("64-21", "64-21");
   fireEvent.press(screen.getByRole("button", { name: "Построения" }));
+  openFilters();
   expect(screen.queryByTestId("popularity-roles")).toBeNull();
   expect(screen.getByTestId("popularity-sizes")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "Герои" }));
   expect(screen.queryByTestId("popularity-sizes")).toBeNull();
-  expect(roles.getByRole("button", { name: "Маг", selected: true })).toBeTruthy();
-  fireEvent.press(roles.getByRole("button", { name: "Все роли" }));
+  fireEvent.press(screen.getByRole("button", { name: "Снять фильтр «Маг»" }));
   expect(card("susanoo")).toBeTruthy();
 });
 
@@ -200,25 +224,112 @@ test("renders and removes additional lineups in response to the browser viewport
   }
 });
 
-test("selects a lower-ranked hero and reveals the offscreen desktop details", async () => {
-  const platform = jest.replaceProperty(Platform, "OS", "web");
+test("opens both desktop chapters under the selected hero and selects an older chapter", async () => {
   const window = Dimensions.get("window");
   Dimensions.set({ window: { ...window, width: 1105 }, screen: Dimensions.get("screen") });
-  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
-  const mounted = renderScreen({ createNodeMock: () => ({
-    measureInWindow: (callback: (x: number, y: number) => void) => callback(0, -800),
-    focus: () => {},
-  }) });
+  const mounted = renderScreen();
   try {
     await screen.findByText("Популярность по проходкам");
-    fireEvent(screen.getByTestId("popularity-ranking"), "layout", { nativeEvent: { layout: { y: 320 } } });
-    fireEvent.press(screen.getByRole("button", { name: /^Один$/ }));
-    expect(within(screen.getByTestId("popularity-detail")).getByText("Один")).toBeTruthy();
-    expect(scrollTo).toHaveBeenCalledWith({ y: 320, animated: false });
+    openDetails("susanoo");
+    const detail = within(screen.getByTestId("popularity-detail"));
+    expect(detail.getByText("69–4")).toBeTruthy();
+    expect(detail.getByText("68–60")).toBeTruthy();
+    choose("Правая глава", "Глава 68", "Глава 64");
+    expect(detail.getByText("64–21")).toBeTruthy();
+    choose("Левая глава", "Глава 69", "Глава 68");
+    expect(detail.getByText("68–60")).toBeTruthy();
+    openDetails("odin");
+    const odin = within(screen.getByTestId("popularity-detail"));
+    expect(odin.queryByText("69–4")).toBeNull();
+    expect(odin.getByText("66–12")).toBeTruthy();
   } finally {
     mounted.unmount();
     Dimensions.set({ window, screen: Dimensions.get("screen") });
-    scrollTo.mockRestore();
+  }
+});
+
+test("shows all stages of the selected chapter on tablet", async () => {
+  const window = Dimensions.get("window");
+  Dimensions.set({ window: { ...window, width: 768 }, screen: Dimensions.get("screen") });
+  const mounted = renderScreen();
+  try {
+    await screen.findByText("Популярность по проходкам");
+    openDetails("susanoo");
+    const detail = within(screen.getByTestId("popularity-detail"));
+    expect(detail.getByText("69–4")).toBeTruthy();
+    expect(detail.queryByText("68–60")).toBeNull();
+    fireEvent.press(detail.getByRole("button", { name: "Глава 68" }));
+    expect(detail.getByText("68–60")).toBeTruthy();
+    choose("Все главы", "Глава 68", "Глава 64");
+    expect(detail.getByText("64–21")).toBeTruthy();
+  } finally {
+    mounted.unmount();
+    Dimensions.set({ window, screen: Dimensions.get("screen") });
+  }
+});
+
+test("keeps the applied ranking when an unfinished filter is closed", async () => {
+  renderScreen();
+  await screen.findByText("Популярность по проходкам");
+
+  const filters = () => screen.getByRole("button", { name: "Фильтры" });
+  expect(screen.queryByLabelText("От этапа")).toBeNull();
+  fireEvent.press(filters());
+  fireEvent.changeText(screen.getByLabelText("От этапа"), "64-21");
+  fireEvent.press(filters());
+  expect(screen.queryByLabelText("От этапа")).toBeNull();
+  expect(within(card("susanoo")).getByText("4 564")).toBeTruthy();
+
+  fireEvent.press(filters());
+  expect(screen.getByLabelText("От этапа").props.value).toBe("");
+});
+
+test("cancels the native select and dismisses a filter without applying its draft", async () => {
+  renderScreen();
+  await screen.findByText("Популярность по проходкам");
+
+  openFilters();
+  fireEvent.press(screen.getByRole("button", { name: "Роль: Все роли" }));
+  fireEvent.press(screen.getByRole("button", { name: "Закрыть" }));
+  expect(screen.getByRole("button", { name: "Роль: Все роли" })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "Закрыть фильтры" }));
+  expect(screen.queryByTestId("popularity-filters")).toBeNull();
+  expect(card("susanoo")).toBeTruthy();
+});
+
+test("supports a web dropdown and dismisses its filters with Escape or an outside press", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "web");
+  const documentProperty = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const nodeProperty = Object.getOwnPropertyDescriptor(globalThis, "Node");
+  const documentTarget = new EventTarget();
+  Object.defineProperty(globalThis, "document", { configurable: true, value: documentTarget });
+  Object.defineProperty(globalThis, "Node", { configurable: true, value: EventTarget });
+  const focus = jest.fn();
+  const mounted = renderScreen({ createNodeMock: () => ({ contains: () => false, focus }) });
+  try {
+    await screen.findByText("Популярность по проходкам");
+    openFilters();
+    const select = within(screen.getByTestId("popularity-filters")).UNSAFE_getByProps({ "aria-label": "Роль" });
+    fireEvent(select, "change", { currentTarget: { value: "support" } });
+    fireEvent.press(screen.getByRole("button", { name: "Применить" }));
+    expect(screen.queryByTestId("popularity-item-susanoo")).toBeNull();
+    expect(card("iset")).toBeTruthy();
+
+    openFilters();
+    act(() => { documentTarget.dispatchEvent(new Event("pointerdown")); });
+    expect(screen.queryByTestId("popularity-filters")).toBeNull();
+    openFilters();
+    const escape = Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" });
+    act(() => { documentTarget.dispatchEvent(escape); });
+    expect(screen.queryByTestId("popularity-filters")).toBeNull();
+    expect(escape.defaultPrevented).toBe(true);
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  } finally {
+    mounted.unmount();
     platform.restore();
+    if (documentProperty) Object.defineProperty(globalThis, "document", documentProperty);
+    else Reflect.deleteProperty(globalThis, "document");
+    if (nodeProperty) Object.defineProperty(globalThis, "Node", nodeProperty);
+    else Reflect.deleteProperty(globalThis, "Node");
   }
 });

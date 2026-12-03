@@ -6,99 +6,88 @@ import { AppImage } from "@/shared/ui/AppImage";
 
 import { reports } from "../data/reports";
 import {
-  allStages,
-  filterReports,
-  getCampaignChapters,
-  getModeBreakdown,
-  getRanking,
-  parseRange,
-  type ModeFilter,
-  type RankingRow,
-  type RankingSort,
-  type Report,
+  allStages, filterReports, getRanking, type ModeFilter, type RankingRow, type RankingSort, type StageRange,
 } from "../model/popularity";
+import { PopularityBreakdown, type RankingLayout } from "./PopularityBreakdown";
+import { Chevron, colors, PopularityFilters, PopularitySelect, type Option, type StageBounds } from "./PopularityControls";
 
-const wideLayoutMinWidth = 1024;
 const rowsPerWindow = 24;
-const number = new Intl.NumberFormat("ru");
-const levelForms = new Intl.PluralRules("ru");
-const modes = { campaign: "Кампания", other: "Другое" } as const;
+const numbers = new Intl.NumberFormat("ru");
+const emptyBounds: StageBounds = { from: "", to: "" };
+const modes: Option<ModeFilter>[] = [{ value: "campaign", label: "Кампания" }, { value: "other", label: "Другое" }];
 const views = { heroes: "Герои", lineups: "Построения" } as const;
-const lineupSizes = { teams: "По 5", cores: "По 3" } as const;
-const roles: Readonly<Record<string, string>> = {
-  all: "Все роли",
-  ...Object.fromEntries(heroRoles.map(({ id, name }) => [id, name.ru])),
-};
-const sorts = { reports: "Использовался", stages: "Пройденные уровни" } as const;
+const lineupSizes: Option<"teams" | "cores">[] = [{ value: "teams", label: "По 5" }, { value: "cores", label: "По 3" }];
+const roles = [{ value: "all", label: "Все роли" }, ...heroRoles.map(({ id, name }) => ({ value: id, label: name.ru }))];
+const roleNames = new Map(roles.map(({ value, label }) => [value, label]));
+const metricLabels = { reports: "Проходки", stages: "Разные уровни" } as const;
 
-const formatCount = (value: number) => number.format(value).replace(/\s/g, " ");
-function formatLevelCount(count: number) {
-  const form = levelForms.select(count);
-  const noun = form === "one" ? "уровень" : form === "few" ? "уровня" : "уровней";
-  return `${formatCount(count)} ${noun}`;
-}
+const formatCount = (value: number) => numbers.format(value).replace(/\s/g, " ");
 const normalize = (value: string) => value.toLocaleLowerCase("ru").replace(/ё/g, "е");
 const heroLabel = (id: string) => getHeroById(id)?.name.ru ?? id;
 const rosterLabel = (ids: string[]) => ids.map(heroLabel).join(", ");
+const formatBounds = ({ from, to }: StageBounds) => from && to ? `${from} — ${to}` : from ? `От ${from}` : `До ${to}`;
 
-function Choices<T extends string>({
-  options, value, onChange,
-}: {
-  options: Record<T, string>;
-  value: T;
-  onChange: (choice: T) => void;
-}) {
+function Choices({ value, onChange }: { value: keyof typeof views; onChange: (choice: keyof typeof views) => void }) {
   return (
     <View style={styles.choices}>
-      {(Object.keys(options) as T[]).map((choice) => {
-        const active = choice === value;
-        return (
-          <Pressable
-            key={choice}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            onPress={() => onChange(choice)}
-            style={[styles.choice, active && styles.activeChoice]}
-          >
-            <Text style={[styles.choiceText, active && styles.activeChoiceText]}>
-              {options[choice]}
-            </Text>
-          </Pressable>
-        );
-      })}
+      {(["heroes", "lineups"] as const).map((choice) => (
+        <Pressable
+          key={choice}
+          accessibilityRole="button"
+          accessibilityState={{ selected: choice === value }}
+          aria-pressed={choice === value}
+          onPress={() => onChange(choice)}
+          style={[styles.choice, choice === value && styles.activeChoice]}
+        >
+          <Text style={styles.choiceText}>{views[choice]}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
-function HeroPortrait({ id, testID }: { id: string; testID?: string }) {
+function HeroPortrait({ id, size, testID }: { id: string; size: number; testID?: string }) {
   return (
     <AppImage
       accessible={false}
       accessibilityLabel={heroLabel(id)}
       source={getHeroById(id)?.icon}
-      borderRadius={20}
+      borderRadius={size / 2}
       loadingMode="static"
-      height={40}
-      width={40}
+      height={size}
+      width={size}
       testID={testID}
     />
   );
 }
 
-function Roster({ ids, detail = false }: { ids: string[]; detail?: boolean }) {
+function Roster({ ids, layout }: { ids: string[]; layout: RankingLayout }) {
   if (ids.length === 1) {
     return (
       <>
-        <HeroPortrait id={ids[0]} />
-        <Text style={detail ? styles.detailName : styles.entryName}>{heroLabel(ids[0])}</Text>
+        <HeroPortrait id={ids[0]} size={28} />
+        <Text style={styles.entryName}>{heroLabel(ids[0])}</Text>
       </>
     );
   }
   return (
-    <View style={styles.lineup} testID="popularity-lineup">
+    <View style={[styles.lineup, layout === "desktop" && styles.wideLineup]} testID="popularity-lineup">
       {ids.map((id) => (
-        <View key={id} style={styles.lineupMember} testID="popularity-member">
-          <HeroPortrait id={id} testID="popularity-member-icon" />
+        <View key={id} style={[styles.lineupMember, layout === "desktop" && styles.namedMember]} testID="popularity-member">
+          <HeroPortrait id={id} size={layout === "phone" ? 20 : 26} testID="popularity-member-icon" />
+          {layout === "desktop" && <Text style={styles.lineupName}>{heroLabel(id)}</Text>}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function DetailRoster({ ids }: { ids: string[] }) {
+  return (
+    <View style={styles.detailRoster}>
+      {ids.map((id) => (
+        <View key={id} style={styles.detailMember}>
+          <HeroPortrait id={id} size={19} />
           <Text style={styles.lineupName}>{heroLabel(id)}</Text>
         </View>
       ))}
@@ -106,172 +95,79 @@ function Roster({ ids, detail = false }: { ids: string[]; detail?: boolean }) {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
-  return (
-    <View accessible accessibilityLabel={`${label}, ${value}`} style={styles.metric}>
-      <Text style={styles.caption}>{label}</Text>
-      <Text style={styles.metricValue}>{value}</Text>
-    </View>
-  );
+function metricStyle(layout: RankingLayout, extraNarrow: boolean) {
+  if (layout === "desktop") return styles.desktopMetric;
+  if (layout === "tablet") return styles.tabletMetric;
+  return extraNarrow ? styles.smallMetric : styles.metric;
 }
 
-function ShareBar({ hits, total }: { hits: number; total: number }) {
-  return (
-    <View style={styles.track}>
-      <View style={[styles.fill, { width: `${hits / total * 100}%` }]} />
-    </View>
-  );
-}
-
-function UsageLine({ label, hits, total }: { label?: string; hits: number; total: number }) {
-  return (
-    <View style={styles.chartRow}>
-      {label && <Text style={styles.chartLabel}>{label}</Text>}
-      <ShareBar hits={hits} total={total} />
-      <Text style={styles.chartCount}>{formatCount(hits)} / {formatCount(total)}</Text>
-    </View>
-  );
-}
-
-function CampaignChapters({ selection, heroes }: { selection: Report[]; heroes: string[] }) {
-  const chapters = useMemo(() => getCampaignChapters(selection, heroes), [selection, heroes]);
-  const member = heroes.length === 1 ? "героем" : "составом";
-
-  return (
-    <>
-      <Text accessibilityRole="header" style={styles.subheading}>По главам</Text>
-      <Text style={styles.caption}>Боёв с {member} / всего.</Text>
-      <View style={styles.chapters} testID="popularity-chapters">
-        {chapters.map(({ chapter, levels, hits, total }) => (
-          <View key={chapter} style={styles.chapter} testID={`popularity-chapter-${chapter}`}>
-            <View style={styles.chapterMetadata}>
-              <Text style={styles.chapterTitle}>Глава {chapter}</Text>
-              <Text style={styles.caption}>{formatLevelCount(levels.length)}</Text>
-            </View>
-            <UsageLine hits={hits} total={total} />
-            <View style={styles.levels} testID="popularity-chapter-levels">
-              {levels.map((level) => (
-                <Text key={level} style={styles.level}>{chapter}–{level}</Text>
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
-    </>
-  );
-}
-
-function OtherModes({ selection, heroes }: { selection: Report[]; heroes: string[] }) {
-  const groups = useMemo(() => getModeBreakdown(selection, heroes), [selection, heroes]);
-  const member = heroes.length === 1 ? "героем" : "составом";
-  return (
-    <>
-      <Text accessibilityRole="header" style={styles.subheading}>По режимам</Text>
-      <Text style={styles.caption}>Боёв с {member} / всего.</Text>
-      <View style={styles.chartRows}>
-        {groups.map((group) => (
-          <UsageLine key={group.key} label={group.label} hits={group.hits} total={group.total} />
-        ))}
-      </View>
-    </>
-  );
-}
-
-function Breakdown({
-  row, selection, mode, showSummary,
-}: {
-  row: RankingRow;
-  selection: Report[];
-  mode: ModeFilter;
-  showSummary: boolean;
+function SortButton({ metric, layout, extraNarrow, active, onPress }: {
+  metric: RankingSort;
+  layout: RankingLayout;
+  extraNarrow: boolean;
+  active: boolean;
+  onPress: (value: RankingSort) => void;
 }) {
+  const title = metric === "stages" && layout === "phone" ? "Уровни" : metricLabels[metric];
   return (
-    <View style={[styles.panel, styles.detail]} testID="popularity-detail">
-      {showSummary && (
-        <>
-          <Text accessibilityRole="header" style={styles.eyebrow}>Где используют</Text>
-          <View style={styles.detailTitle}>
-            <Roster ids={row.heroes} detail />
-          </View>
-          <View style={styles.metricStrip}>
-            <Metric label="Использовался" value={formatCount(row.reports)} />
-            <Metric label="Пройденные уровни" value={formatCount(row.stages)} />
-          </View>
-        </>
-      )}
-      {mode === "campaign" ? (
-        <CampaignChapters selection={selection} heroes={row.heroes} />
-      ) : (
-        <OtherModes selection={selection} heroes={row.heroes} />
-      )}
-    </View>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ selected: active }}
+      aria-pressed={active}
+      onPress={() => onPress(metric)}
+      style={[styles.sort, metricStyle(layout, extraNarrow)]}
+    >
+      <Text style={[styles.columnLabel, styles.metricLabel, active && styles.emphasis]}>{title}</Text>
+      {active && <Text accessible={false} style={[styles.columnLabel, styles.emphasis]}>↓</Text>}
+    </Pressable>
   );
 }
 
-const RankingCard = memo(function RankingCard({
-  row, rank, wide, selected, onSelect,
+const RankingEntry = memo(function RankingEntry({
+  row, rank, layout, extraNarrow, sort, selected, onSelect,
 }: {
   row: RankingRow;
   rank: number;
-  wide: boolean;
+  layout: RankingLayout;
+  extraNarrow: boolean;
+  sort: RankingSort;
   selected: boolean;
   onSelect: (key: string) => void;
 }) {
-  const name = rosterLabel(row.heroes);
-  const testID = `popularity-item-${row.key}`;
-  const style = [styles.entry, selected && styles.selectedEntry];
-  const content = (
-    <>
-      <View style={styles.entryHeader}>
-        <View style={styles.entryTitle}>
-          <Text style={[styles.rank, row.heroes.length > 1 && styles.lineupRank]}>{rank}</Text>
-          <Roster ids={row.heroes} />
-        </View>
-        {!wide && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Инфо — ${name}`}
-            aria-expanded={selected}
-            onPress={() => onSelect(row.key)}
-            style={[styles.choice, styles.infoButton, selected && styles.activeChoice]}
-          >
-            <Text style={[styles.choiceText, styles.activeChoiceText]}>Инфо</Text>
-            <View style={[styles.chevron, selected && styles.chevronUp]} />
-          </Pressable>
-        )}
-      </View>
-      <View style={styles.entryStats}>
-        <View style={[styles.entryStat, !wide && styles.stackedStat]}>
-          <Text style={styles.caption}>Использовался</Text>
-          <Text style={styles.entryCount}>{formatCount(row.reports)}</Text>
-        </View>
-        <View style={[styles.entryStat, !wide && styles.stackedStat]}>
-          <Text style={styles.caption}>Пройденные уровни</Text>
-          <Text style={styles.entryCount}>{formatCount(row.stages)}</Text>
-        </View>
-      </View>
-    </>
-  );
-
-  if (wide) {
-    return (
+  const role = row.heroes.length === 1 && getHeroById(row.heroes[0])?.role;
+  const metric = metricStyle(layout, extraNarrow);
+  return (
+    <View style={[styles.entry, selected && styles.selectedEntry]} testID={`popularity-item-${row.key}`}>
+      <Text numberOfLines={1} style={[styles.rank, row.heroes.length > 1 && styles.lineupRank]}>{rank}</Text>
       <Pressable
-        testID={testID}
         accessibilityRole="button"
-        accessibilityLabel={name}
-        accessibilityHint="Показать, где используют"
-        accessibilityState={{ selected }}
+        accessibilityLabel={`Инфо — ${rosterLabel(row.heroes)}`}
+        accessibilityState={{ expanded: selected }}
+        aria-expanded={selected}
         onPress={() => onSelect(row.key)}
-        style={style}
+        style={styles.identity}
       >
-        {content}
+        <Roster ids={row.heroes} layout={layout} />
+        <Chevron direction={selected ? "down" : "right"} />
       </Pressable>
-    );
-  }
-
-  return <View testID={testID} style={style}>{content}</View>;
+      {layout === "desktop" && role && <Text style={styles.roleColumn}>{roleNames.get(role)}</Text>}
+      <Text role="group" accessibilityLabel={`${metricLabels.reports}, ${formatCount(row.reports)}`}
+        style={[metric, styles.count, sort === "reports" && styles.emphasis]}>{formatCount(row.reports)}</Text>
+      <Text role="group" accessibilityLabel={`${metricLabels.stages}, ${formatCount(row.stages)}`}
+        style={[metric, styles.count, sort === "stages" && styles.emphasis]}>{formatCount(row.stages)}</Text>
+    </View>
+  );
 });
 
+function ActiveFilter({ name, onRemove }: { name: string; onRemove: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Снять фильтр «${name}»`} onPress={onRemove} style={[styles.choice, styles.chip]}>
+      <Text style={styles.choiceText}>{name}</Text>
+      <Text accessible={false} style={styles.columnLabel}>×</Text>
+    </Pressable>
+  );
+}
 function LineupWindow({
   first, estimatedHeight, renderRows, getScrollRoot,
 }: {
@@ -307,35 +203,38 @@ function LineupWindow({
   );
 }
 
-export function PopularityContent({ onRevealDetails, headerHeight, getScrollRoot }: {
-  onRevealDetails: (offset: number) => void;
-  headerHeight: number;
-  getScrollRoot: () => Element | null;
-}) {
-  const { width, height } = useWindowDimensions();
-  const wide = width >= wideLayoutMinWidth;
-  const sidebar = useRef<View>(null);
-  const workspaceOffset = useRef(0);
+
+export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Element | null }) {
+  const { width } = useWindowDimensions();
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const available = Math.min(measuredWidth || width - 24, width - 24);
+  const layout: RankingLayout = available >= 960 ? "desktop" : available >= 640 ? "tablet" : "phone";
+  const extraNarrow = available < 312;
+  const stackFilters = available < 288;
+  const filterTrigger = useRef<View>(null);
+  const filterPanel = useRef<View>(null);
   const [mode, setMode] = useState<ModeFilter>("campaign");
   const [view, setView] = useState<keyof typeof views>("heroes");
-  const [lineupSize, setLineupSize] = useState<keyof typeof lineupSizes>("teams");
+  const [lineupSize, setLineupSize] = useState<"teams" | "cores">("teams");
   const [role, setRole] = useState("all");
-  const kind = view === "heroes" ? view : lineupSize;
   const [sort, setSort] = useState<RankingSort>("reports");
   const [query, setQuery] = useState("");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [bounds, setBounds] = useState(emptyBounds);
   const [range, setRange] = useState(allStages);
-  const [rangeError, setRangeError] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const isCampaign = mode === "campaign";
+  const isHeroView = view === "heroes";
+  const kind = isHeroView ? view : lineupSize;
+  const showRange = isCampaign && (bounds.from !== "" || bounds.to !== "");
+  const showRole = isHeroView && role !== "all";
 
   const selection = useMemo(() => filterReports(reports, mode, range), [mode, range]);
-  const { rows, totalReports } = useMemo(
-    () => getRanking(selection, kind, sort), [selection, kind, sort],
-  );
+  const { rows, totalReports } = useMemo(() => getRanking(selection, kind, sort), [selection, kind, sort]);
   const matching = useMemo(() => {
     const words = normalize(query).trim().split(/\s+/).filter(Boolean);
-    const roleRanking = view === "heroes" && role !== "all"
+    const roleRanking = isHeroView && role !== "all"
       ? rows.filter(({ heroes }) => getHeroById(heroes[0])?.role === role)
       : rows;
     return roleRanking.map((row, index) => ({ row, rank: index + 1 })).filter(({ row }) => {
@@ -346,244 +245,252 @@ export function PopularityContent({ onRevealDetails, headerHeight, getScrollRoot
       }).join(" ");
       return words.every((word) => normalize(names).includes(word));
     });
-  }, [query, role, rows, view]);
-  const selected = matching.find(({ row }) => row.key === selectedKey)?.row ??
-    (wide ? matching[0]?.row : undefined);
-  const selectRow = useCallback((key: string) => {
-    setSelectedKey((previous) => !wide && previous === key ? null : key);
-    if (wide) {
-      const target = sidebar.current;
-      target?.measureInWindow((_x, y) => {
-        if (y >= headerHeight && y < height) return;
-        onRevealDetails(workspaceOffset.current);
-        if (Platform.OS === "web") (target as unknown as HTMLElement).focus({ preventScroll: true });
-      });
-    }
-  }, [wide, headerHeight, height, onRevealDetails]);
+  }, [query, role, rows, isHeroView]);
 
-  const applyRange = () => {
-    const result = parseRange(from, to);
-    if (!result.ok) {
-      setRangeError(result.error === "reversed"
-        ? "Начальный этап позже конечного."
-        : "Укажи главу или этап, например 64 или 64-21.");
-      return;
-    }
-    setRange(result.range);
-    setRangeError("");
-  };
-  const resetRange = () => {
-    setFrom("");
-    setTo("");
+  useEffect(() => {
+    if (!filtersOpen || Platform.OS !== "web" || typeof document === "undefined") return;
+    const trigger = filterTrigger.current as unknown as HTMLElement;
+    const panel = filterPanel.current as unknown as HTMLElement;
+    const dismissOutside = ({ target }: Event) => {
+      if (target instanceof Node && !trigger.contains(target) && !panel.contains(target)) setFiltersOpen(false);
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setFiltersOpen(false);
+      trigger.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("focusin", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [filtersOpen]);
+
+  const selectRow = useCallback((key: string) => {
+    setSelectedKey((previous) => previous === key ? null : key);
+  }, []);
+
+  function clearRange() {
+    setBounds(emptyBounds);
     setRange(allStages);
-    setRangeError("");
-  };
-  const detail = selected && (
-    <Breakdown
-      key={`${mode}|${range.from}|${range.to}|${selected.key}`}
-      row={selected}
-      selection={selection}
-      mode={mode}
-      showSummary={wide}
-    />
-  );
-  const itemWith = kind === "heroes" ? "этим героем" : "этим составом";
+  }
+
+  function changeRole(next: string) {
+    setRole(next);
+    if (role !== next) setSelectedKey(null);
+  }
+
+  function closeFilters() {
+    setFiltersOpen(false);
+    if (Platform.OS === "web") {
+      (filterTrigger.current as unknown as HTMLElement | null)?.focus({ preventScroll: true });
+    }
+  }
+
+  function applyFilters(nextBounds: StageBounds, nextRange: StageRange | null, nextRole: string | null) {
+    if (nextRange) {
+      setBounds(nextBounds);
+      setRange(nextRange);
+    }
+    if (nextRole !== null) changeRole(nextRole);
+    closeFilters();
+  }
+
   const renderRow = ({ row, rank }: (typeof matching)[number]) => (
     <Fragment key={row.key}>
-      <RankingCard row={row} rank={rank} wide={wide} selected={selected?.key === row.key} onSelect={selectRow} />
-      {!wide && selected?.key === row.key && detail}
+      <RankingEntry row={row} rank={rank} layout={layout} extraNarrow={extraNarrow} sort={sort}
+        selected={selectedKey === row.key} onSelect={selectRow} />
+      {selectedKey === row.key && (
+        <PopularityBreakdown key={`${mode}|${range.from}|${range.to}`} row={row} selection={selection} mode={mode}
+          layout={layout} roster={!isHeroView && <DetailRoster ids={row.heroes} />} />
+      )}
     </Fragment>
   );
-  const windowLineups = kind !== "heroes" && matching.length > rowsPerWindow &&
+  const windowLineups = !isHeroView && matching.length > rowsPerWindow &&
     Platform.OS === "web" && typeof IntersectionObserver !== "undefined";
-  // Estimate the space of unvisited groups until the browser measures their cards.
-  const estimatedRowHeight = width < 410 ? (kind === "teams" ? 270 : 200) : 150;
+  const itemWith = isHeroView ? "этим героем" : "этим составом";
 
   return (
-    <>
-      <View style={styles.panel}>
-        <Text accessibilityRole="header" style={styles.heading}>Популярность по проходкам</Text>
-        <Choices options={modes} value={mode} onChange={(next) => { setMode(next); setSelectedKey(null); }} />
-        {mode === "campaign" ? (
-          <View style={styles.range}>
-            <View style={styles.rangeRow}>
-              <View style={styles.field}>
-                <Text style={styles.label}>От этапа</Text>
-                <TextInput
-                  accessibilityLabel="От этапа"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={12}
-                  onChangeText={setFrom}
-                  onSubmitEditing={applyRange}
-                  placeholder="Например, 64-21"
-                  placeholderTextColor="#756551"
-                  value={from}
-                  style={styles.input}
-                />
-              </View>
-              <View style={styles.field}>
-                <Text style={styles.label}>До этапа</Text>
-                <TextInput
-                  accessibilityLabel="До этапа"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  maxLength={12}
-                  onChangeText={setTo}
-                  onSubmitEditing={applyRange}
-                  placeholder="Например, 65-10"
-                  placeholderTextColor="#756551"
-                  value={to}
-                  style={styles.input}
-                />
-              </View>
-              <View style={styles.actions}>
-                <Pressable accessibilityRole="button" onPress={applyRange} style={styles.primary}>
-                  <Text style={styles.primaryText}>Применить</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={resetRange} style={styles.choice}>
-                  <Text style={styles.choiceText}>Сбросить</Text>
-                </Pressable>
-              </View>
-            </View>
-            {!!rangeError && <Text accessibilityRole="alert" style={styles.notice}>{rangeError}</Text>}
+    <View
+      testID="popularity-ranking"
+      onLayout={({ nativeEvent }) => setMeasuredWidth(nativeEvent.layout.width)}
+      style={[styles.panel, extraNarrow && styles.narrowPanel]}
+    >
+      {filtersOpen && Platform.OS !== "web" && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Закрыть фильтры" onPress={closeFilters} style={styles.nativeBackdrop} />
+      )}
+      <View style={styles.controls}>
+        <View style={styles.intro}>
+          <Text accessibilityRole="header" style={styles.heading}>Популярность по проходкам</Text>
+          <View style={styles.mode}>
+            <PopularitySelect label="Режим" value={mode} options={modes} onChange={(next) => {
+              setMode(next); setSelectedKey(null); setFiltersOpen(false);
+            }} testID="popularity-mode" />
           </View>
-        ) : (
-          <Text style={styles.notice}>Данные о других режимах неполные. Рейтинг учитывает только собранные проходки.</Text>
+        </View>
+        <View style={[styles.toolbar, layout !== "phone" && styles.toolbarWide]}>
+          <View style={styles.nav}>
+            <Choices value={view} onChange={(next) => { setView(next); setSelectedKey(null); setFiltersOpen(false); }} />
+            {!isHeroView && (
+              <View style={styles.size} testID="popularity-sizes">
+                <PopularitySelect label="Размер состава" value={lineupSize} options={lineupSizes} onChange={(next) => {
+                  setLineupSize(next); setSelectedKey(null);
+                }} testID="popularity-size" />
+              </View>
+            )}
+          </View>
+          <View style={[styles.searchBar, layout !== "phone" && styles.searchBarWide]}>
+            <TextInput
+              accessibilityLabel="Поиск по героям"
+              autoCorrect={false}
+              onChangeText={setQuery}
+              placeholder={isHeroView ? "Найти героя" : "Герой в составе"}
+              placeholderTextColor={colors.muted}
+              value={query}
+              style={styles.search}
+            />
+            {(isHeroView || isCampaign) && (
+              <Pressable
+                ref={filterTrigger}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: filtersOpen }}
+                aria-expanded={filtersOpen}
+                aria-controls={filtersOpen ? "popularity-filters" : undefined}
+                onPress={() => setFiltersOpen((open) => !open)}
+                style={[styles.choice, styles.filterButton, filtersOpen && styles.activeChoice]}
+              >
+                <Text style={styles.choiceText}>Фильтры</Text>
+                <Chevron direction={filtersOpen ? "up" : "down"} />
+              </Pressable>
+            )}
+          </View>
+        </View>
+        {filtersOpen && (
+          <PopularityFilters campaign={isCampaign} role={isHeroView ? role : null} roles={roles} bounds={bounds}
+            anchor={filterPanel} narrow={available < 328} extraNarrow={extraNarrow} stacked={stackFilters} wide={layout !== "phone"}
+            onApply={applyFilters} onReset={() => {
+              if (isCampaign) clearRange();
+              else changeRole("all");
+              closeFilters();
+            }} />
         )}
       </View>
 
-      {totalReports > 0 && totalReports < 20 && (
-        <Text style={styles.notice}>В выборке меньше 20 проходок. Рейтинг может сильно меняться от нескольких новых боёв.</Text>
-      )}
-
-      <View
-        style={[styles.workspace, wide && styles.workspaceWide]}
-        onLayout={({ nativeEvent }) => { workspaceOffset.current = nativeEvent.layout.y; }}
-      >
-        <View style={[styles.panel, styles.ranking]} testID="popularity-ranking">
-          <Choices options={views} value={view} onChange={(next) => { setView(next); setSelectedKey(null); }} />
-          {view === "heroes" ? (
-            <View testID="popularity-roles">
-              <Choices options={roles} value={role} onChange={(next) => { setRole(next); setSelectedKey(null); }} />
-            </View>
-          ) : (
-            <View testID="popularity-sizes">
-              <Choices options={lineupSizes} value={lineupSize} onChange={(next) => { setLineupSize(next); setSelectedKey(null); }} />
+      <View style={[styles.results, stackFilters && styles.stackedResults]} testID="popularity-table">
+        <View style={styles.context}>
+          {(isCampaign || showRole) && (
+            <View style={styles.scope}>
+              {isCampaign && (showRange
+                ? <ActiveFilter name={formatBounds(bounds)} onRemove={clearRange} />
+                : <Text style={styles.caption}>Все этапы</Text>)}
+              {showRole && <ActiveFilter name={roleNames.get(role) ?? role} onRemove={() => changeRole("all")} />}
             </View>
           )}
-          <View testID="popularity-sort">
-            <Choices options={sorts} value={sort} onChange={setSort} />
-          </View>
-          <TextInput
-            accessibilityLabel="Поиск по героям"
-            autoCorrect={false}
-            onChangeText={setQuery}
-            placeholder="Найти героя по имени"
-            placeholderTextColor="#756551"
-            value={query}
-            style={styles.input}
-          />
-          <Text style={styles.copy}>
-            <Text style={styles.strong}>Использовался</Text> — сколько победных проходок было с {itemWith}. Повторные прохождения учитываются.
-          </Text>
-          <Text style={styles.copy}>
-            <Text style={styles.strong}>Пройденные уровни</Text> — сколько разных уровней прошли с {itemWith}. Каждый уровень считается один раз.
-          </Text>
-          {kind === "teams" && <Text style={styles.caption}>В пятёрках учитывается набор героев без позиций.</Text>}
-          {kind === "cores" && <Text style={styles.caption}>Тройка может повторяться в разных пятёрках. Позиции героев не учитываются.</Text>}
-          <View style={styles.entries} key={windowLineups ? JSON.stringify([mode, range, kind, sort, query]) : undefined}>
-            {windowLineups ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
-              const start = index * rowsPerWindow;
-              const windowRows = matching.slice(start, start + rowsPerWindow);
-              return (
-                <LineupWindow key={start}
-                  first={start === 0}
-                  getScrollRoot={getScrollRoot}
-                  estimatedHeight={windowRows.length * estimatedRowHeight}
-                  renderRows={() => windowRows.map(renderRow)}
-                />
-              );
-            }) : matching.map(renderRow)}
-          </View>
-          {matching.length === 0 && (
-            <Text style={styles.copy}>
-              {totalReports ? "По этому запросу ничего не найдено." : "В выбранном диапазоне нет проходок."}
-            </Text>
-          )}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: helpOpen }} aria-expanded={helpOpen} onPress={() => setHelpOpen((open) => !open)} style={styles.help}>
+            <Chevron direction={helpOpen ? "down" : "right"} />
+            <Text style={styles.caption}>Как считаются показатели</Text>
+          </Pressable>
         </View>
+        {!isCampaign && <Text style={styles.notice}>Данные о других режимах неполные. Рейтинг учитывает только собранные проходки.</Text>}
+        {totalReports > 0 && totalReports < 20 && (
+          <Text style={styles.notice}>В выборке меньше 20 проходок. Рейтинг может сильно меняться от нескольких новых боёв.</Text>
+        )}
+        {helpOpen && (
+          <View style={styles.helpContent}>
+            <Text style={styles.copy}>Проходки — сколько победных проходок было с {itemWith}. Повторные прохождения учитываются.</Text>
+            <Text style={styles.copy}>Разные уровни — сколько разных уровней прошли с {itemWith}. Каждый уровень считается один раз.</Text>
+            {kind === "teams" && <Text style={styles.caption}>В пятёрках учитывается набор героев без позиций.</Text>}
+            {kind === "cores" && <Text style={styles.caption}>Тройка может повторяться в разных пятёрках. Позиции героев не учитываются.</Text>}
+          </View>
+        )}
+        <View style={styles.columns} testID="popularity-sort">
+          <Text style={[styles.rank, !isHeroView && styles.lineupRank, styles.columnLabel]}>#</Text>
+          <Text style={[styles.itemColumn, styles.columnLabel]}>{isHeroView ? "Герой" : "Состав"}</Text>
+          {isHeroView && layout === "desktop" && <Text style={[styles.roleColumn, styles.columnLabel]}>Роль</Text>}
+          <SortButton metric="reports" layout={layout} extraNarrow={extraNarrow} active={sort === "reports"} onPress={setSort} />
+          <SortButton metric="stages" layout={layout} extraNarrow={extraNarrow} active={sort === "stages"} onPress={setSort} />
+        </View>
+        <View style={styles.entries} key={windowLineups ? JSON.stringify([mode, range, kind, sort, query, layout, extraNarrow]) : undefined}>
+          {windowLineups ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
+            const start = index * rowsPerWindow;
+            const windowRows = matching.slice(start, start + rowsPerWindow);
+            return (
+              <LineupWindow key={start} first={start === 0} getScrollRoot={getScrollRoot}
+                estimatedHeight={windowRows.length * (layout === "desktop" ? 58 : 45)}
+                renderRows={() => windowRows.map(renderRow)} />
+            );
+          }) : matching.map(renderRow)}
+        </View>
+        {matching.length === 0 && (
+          <Text style={styles.empty}>
+            {totalReports ? "По этому запросу ничего не найдено." : "В выбранном диапазоне нет проходок."}
+          </Text>
+        )}
 
-        {wide && detail && <View ref={sidebar} tabIndex={-1} style={styles.sidebar}>{detail}</View>}
       </View>
-    </>
+    </View>
   );
 }
 
-const ink = "#39291f";
-const muted = "#655645";
-const accent = "#8b3e22";
-const line = "#d9caba";
-
 const styles = StyleSheet.create({
-  panel: { padding: 16, gap: 12, borderWidth: 1, borderColor: line, borderRadius: 16, backgroundColor: "#fffaf2", minWidth: 0 },
-  heading: { fontSize: 24, lineHeight: 29, fontWeight: "800", color: ink },
-  subheading: { fontSize: 17, fontWeight: "800", color: ink },
-  copy: { fontSize: 14, lineHeight: 20, color: muted },
-  caption: { fontSize: 13, lineHeight: 18, color: muted },
-  strong: { fontWeight: "700", color: ink },
-  choices: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  choice: { alignItems: "center", justifyContent: "center", alignSelf: "flex-start", minHeight: 42, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: line, backgroundColor: "#fffdf9" },
-  activeChoice: { borderColor: accent, backgroundColor: "#f6e5d8" },
-  choiceText: { color: ink, fontWeight: "700", fontSize: 13 },
-  activeChoiceText: { color: "#743018" },
-  range: { gap: 8 },
-  rangeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: 8 },
-  field: { flex: 1, minWidth: 108, gap: 4, maxWidth: 245 },
-  label: { fontSize: 13, lineHeight: 18, fontWeight: "700", color: ink },
-  input: { borderWidth: 1, borderColor: line, borderRadius: 10, backgroundColor: "#fffdf9", color: ink, minHeight: 44, paddingHorizontal: 10, paddingVertical: 7, fontSize: 14 },
-  actions: { flexDirection: "row", gap: 6 },
-  primary: { alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 10, paddingHorizontal: 13, backgroundColor: accent },
-  primaryText: { color: "#fffaf2", fontSize: 13, fontWeight: "800" },
-  notice: { color: "#6f3618", backgroundColor: "#f7e7d6", padding: 10, borderRadius: 8, fontSize: 13, lineHeight: 19 },
-  metricStrip: { flexDirection: "row", gap: 8 },
-  metric: { flex: 1, minWidth: 0, gap: 3, justifyContent: "space-between" },
-  metricValue: { fontSize: 21, lineHeight: 25, fontWeight: "800", color: ink, fontVariant: ["tabular-nums"] },
-  workspace: { gap: 14 },
-  workspaceWide: { flexDirection: "row", alignItems: "flex-start" },
-  sidebar: { flex: 1.1, minWidth: 0 },
-  ranking: { flex: 1, minWidth: 0 },
-  entries: { gap: 6 },
-  entry: { gap: 6, padding: 9, borderRadius: 11, borderWidth: 1, borderColor: line, backgroundColor: "#fffdf9" },
-  selectedEntry: { borderColor: accent, backgroundColor: "#f8ecdf" },
-  entryHeader: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  entryTitle: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4 },
-  rank: { minWidth: 17, fontVariant: ["tabular-nums"], color: muted, fontSize: 12 },
-  entryName: { flex: 1, minWidth: 76, color: ink, fontSize: 15, fontWeight: "700", lineHeight: 20 },
-  entryStats: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 },
-  entryStat: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 4, minWidth: 130 },
-  stackedStat: { flexDirection: "column", alignItems: "flex-start", gap: 2 },
-  entryCount: { color: "#783b23", fontWeight: "800", fontSize: 15, fontVariant: ["tabular-nums"] },
-  lineup: { flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  lineupRank: { alignSelf: "flex-start", marginTop: 11 },
-  lineupMember: { flexBasis: 68, flexGrow: 1, maxWidth: 106, gap: 3, alignItems: "center" },
-  lineupName: { width: "100%", textAlign: "center", fontSize: 12, lineHeight: 16, fontWeight: "700", color: ink },
-  track: { height: 6, minWidth: 0, flexGrow: 1, backgroundColor: "#e8d9c7", borderRadius: 5, overflow: "hidden" },
-  fill: { height: 6, borderRadius: 5, backgroundColor: "#a45334" },
-  detail: { width: "100%" },
-  detailTitle: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7 },
-  detailName: { flex: 1, minWidth: 104, color: ink, fontWeight: "800", fontSize: 19, lineHeight: 23 },
-  eyebrow: { fontSize: 13, color: muted, fontWeight: "700" },
-  chapters: { gap: 6 },
-  chapter: { borderWidth: 1, borderColor: line, borderRadius: 10, padding: 8, gap: 8, backgroundColor: "#fffdf9" },
-  chapterMetadata: { gap: 2 },
-  chapterTitle: { fontSize: 14, fontWeight: "800", color: ink },
-  infoButton: { flexDirection: "row", gap: 7, borderColor: "#bd9177" },
-  chevron: { width: 7, height: 7, borderRightWidth: 1.5, borderBottomWidth: 1.5, borderColor: accent, transform: [{ rotate: "45deg" }] },
-  chevronUp: { transform: [{ rotate: "225deg" }] },
-  levels: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
-  level: { fontSize: 13, color: ink, backgroundColor: "#f4e9dc", borderRadius: 6, paddingVertical: 3, paddingHorizontal: 6, fontVariant: ["tabular-nums"] },
-  chartRows: { gap: 3 },
-  chartRow: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 2 },
-  chartLabel: { width: 83, fontSize: 12, color: muted },
-  chartCount: { width: 65, textAlign: "right", fontVariant: ["tabular-nums"], color: muted, fontSize: 12 },
+  panel: { padding: 10, borderWidth: 1, borderColor: colors.line, borderRadius: 16, backgroundColor: colors.surface, minWidth: 0 },
+  narrowPanel: { paddingHorizontal: 6 },
+  heading: { flex: 1, minWidth: 0, fontSize: 18, lineHeight: 23, fontWeight: "800", color: colors.ink },
+  caption: { fontSize: 13, lineHeight: 18, color: colors.muted },
+  copy: { fontSize: 14, lineHeight: 20, color: colors.muted },
+  nativeBackdrop: { ...StyleSheet.absoluteFill, zIndex: 1 },
+  controls: { zIndex: 2, position: "relative", gap: 7 },
+  intro: { flexDirection: "row", alignItems: "center", gap: 8 },
+  mode: { width: 112 },
+  toolbar: { gap: 6 },
+  toolbarWide: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  size: { width: 76 },
+  choices: { flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: colors.detail, borderRadius: 9, padding: 2 },
+  choice: { alignItems: "center", justifyContent: "center", minHeight: 44, borderRadius: 8, paddingHorizontal: 7, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.field },
+  activeChoice: { borderColor: colors.accent, backgroundColor: colors.selected },
+  choiceText: { color: colors.ink, fontWeight: "700", fontSize: 13 },
+  searchBar: { flexDirection: "row", alignItems: "center", gap: 8 },
+  searchBarWide: { flex: 1, maxWidth: 410 },
+  search: { flex: 1, minWidth: 0, minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 8, backgroundColor: colors.field, color: colors.ink, paddingHorizontal: 9, paddingVertical: 6, fontSize: 16 },
+  filterButton: { flexDirection: "row", gap: 4 },
+  results: { minHeight: 215 },
+  stackedResults: { minHeight: 252 },
+  context: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 5, marginTop: 2 },
+  scope: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5, minHeight: 44 },
+  chip: { flexDirection: "row", gap: 5 },
+  notice: { color: "#6f3618", backgroundColor: "#f7e7d6", padding: 6, borderRadius: 6, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  columns: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 1, borderBottomWidth: 1, borderColor: colors.line },
+  columnLabel: { fontSize: 12, lineHeight: 16, color: colors.muted, fontWeight: "600" },
+  itemColumn: { flex: 1, minWidth: 0 },
+  roleColumn: { width: 122, fontSize: 13, color: colors.muted, paddingLeft: 4 },
+  sort: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2 },
+  metricLabel: { flexShrink: 1, textAlign: "right" },
+  entries: { minWidth: 0 },
+  entry: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, paddingHorizontal: 1, borderBottomWidth: 1, borderColor: colors.line },
+  selectedEntry: { backgroundColor: colors.detail },
+  identity: { flex: 1, minWidth: 0, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 3 },
+  lineupRank: { width: 34 },
+  rank: { width: 23, fontVariant: ["tabular-nums"], color: colors.muted, fontSize: 12 },
+  entryName: { flexShrink: 1, minWidth: 0, color: colors.ink, fontSize: 14, fontWeight: "700", lineHeight: 18 },
+  metric: { width: 64 },
+  smallMetric: { width: 57 },
+  tabletMetric: { width: 104 },
+  desktopMetric: { width: 124 },
+  count: { textAlign: "right", color: colors.ink, fontSize: 14, fontVariant: ["tabular-nums"] },
+  emphasis: { color: colors.accent, fontWeight: "800" },
+  lineup: { flexDirection: "row", flexWrap: "wrap", gap: 3, flexShrink: 1, minWidth: 0 },
+  wideLineup: { flex: 1, gap: 8, alignItems: "flex-start" },
+  lineupMember: { alignItems: "flex-start" },
+  namedMember: { flex: 1, minWidth: 0, maxWidth: 111, gap: 3 },
+  lineupName: { fontSize: 12, lineHeight: 15, color: colors.ink, fontWeight: "600", flexShrink: 1 },
+  detailRoster: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  detailMember: { flexDirection: "row", alignItems: "center", gap: 4 },
+  help: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44 },
+  helpContent: { gap: 5, paddingBottom: 5 },
+  empty: { color: colors.muted, fontSize: 14, paddingVertical: 8 },
 });

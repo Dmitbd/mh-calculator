@@ -11,7 +11,6 @@ export default function HeroPopularityScreen() {
   const scroll = useRef<ScrollView>(null);
   const headerHeight = SCREEN_HEADER_HEIGHT + top;
   const getScrollRoot = useCallback(() => (scroll.current?.getNativeScrollRef() as unknown as Element) ?? null, []);
-  const revealDetails = useCallback((y: number) => scroll.current?.scrollTo({ y, animated: false }), []);
   const [Content, setContent] = useState<Awaited<ReturnType<typeof loadPopularityContent>> | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -30,12 +29,13 @@ export default function HeroPopularityScreen() {
       <ScreenHeader title="Рейтинг героев" />
       <ScrollView
         ref={scroll}
+        testID="popularity-scroll"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingTop: headerHeight + 16, paddingBottom: bottom + 24 }}
       >
         <View style={styles.content}>
           {Content ? (
-            <Content onRevealDetails={revealDetails} headerHeight={headerHeight} getScrollRoot={getScrollRoot} />
+            <Content getScrollRoot={getScrollRoot} />
           ) : (
             <View style={styles.message}>
               <Text accessibilityRole={error ? "alert" : undefined} accessibilityLiveRegion="polite" style={styles.text}>

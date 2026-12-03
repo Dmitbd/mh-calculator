@@ -1,182 +1,266 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-test("opens ranking from Home and filters the mobile campaign", async ({ page }) => {
+const ranking = (page: Page) => page.getByTestId("popularity-ranking");
+const entries = (page: Page) => ranking(page).getByTestId(/^popularity-item-/);
+const info = (page: Page, name: string) => ranking(page).getByRole("button", { name: `Инфо — ${name}` });
+const panel = (page: Page) => page.getByTestId("popularity-filters");
+const filterButton = (page: Page) => page.getByRole("button", { name: "Фильтры", exact: true });
+
+async function applyRange(page: Page, from: string, to: string) {
+  await filterButton(page).click();
+  await panel(page).getByLabel("От этапа").fill(from);
+  await panel(page).getByLabel("До этапа").fill(to);
+  await panel(page).getByRole("button", { name: "Применить" }).click();
+}
+
+async function bounds(locator: Locator) {
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("Visible control has no bounds");
+  return { ...box, right: box.x + box.width, bottom: box.y + box.height, center: box.y + box.height / 2 };
+}
+
+test("opens ranking from Home and preserves the campaign range across modes", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
 
-  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setViewportSize({ width: 360, height: 812 });
   await page.goto("/mh-calculator/");
   await page.getByText("Рейтинг героев", { exact: true }).click();
   await expect(page).toHaveURL(/\/hero-popularity\/?$/);
-  await expect(page.getByText("Популярность по проходкам")).toBeVisible();
-  const ranking = page.getByTestId("popularity-ranking");
-  await expect(ranking.getByTestId("popularity-item-susanoo").getByText("4 564")).toBeVisible();
-  await expect(ranking.getByTestId("popularity-item-susanoo").getByText("1 732")).toBeVisible();
+  const susanoo = ranking(page).getByTestId("popularity-item-susanoo");
+  await expect(susanoo.getByText("4 564")).toBeVisible();
+  await expect(susanoo.getByText("1 732")).toBeVisible();
   await expect(page.getByTestId("popularity-detail")).toHaveCount(0);
-  await ranking.getByTestId("popularity-item-susanoo").getByRole("button", { name: "Инфо — Сусаноо" }).click();
+  await expect(susanoo.getByLabel("Проходки, 4 564")).toBeVisible();
+  await info(page, "Сусаноо").click();
+  await expect(info(page, "Сусаноо")).toHaveAttribute("aria-expanded", "true");
   const detail = page.getByTestId("popularity-detail");
-  await expect(detail.getByText("Сусаноо", { exact: true })).toHaveCount(0);
-  await expect(detail.getByText("4 564", { exact: true })).toHaveCount(0);
-  await expect(detail.getByText("1 732", { exact: true })).toHaveCount(0);
   const chapter69 = detail.getByTestId("popularity-chapter-69");
-  await expect(chapter69.getByText("29 уровней", { exact: true })).toBeVisible();
-  await expect(chapter69.getByText("39 / 172", { exact: true })).toBeVisible();
+  await expect(chapter69.getByText("29 уровней")).toBeVisible();
+  await expect(chapter69.getByText("39 / 172")).toBeVisible();
+  await expect(chapter69.getByText("69–4", { exact: true })).toHaveCount(0);
+  await chapter69.getByRole("button", { name: "Глава 69" }).click();
   await expect(chapter69.getByText("69–4", { exact: true })).toBeVisible();
-  await expect(chapter69.getByRole("button")).toHaveCount(0);
-  const chapter68 = detail.getByTestId("popularity-chapter-68");
-  await expect(chapter68.getByText("65 / 134", { exact: true })).toBeVisible();
-  await expect(chapter68.getByText("68–60", { exact: true })).toHaveCount(1);
-  await expect(chapter68.getByText("3 / 3", { exact: true })).toHaveCount(0);
-  const chapter64 = detail.getByTestId("popularity-chapter-64");
-  await page.getByLabel("От этапа").fill("64-21");
-  await page.getByLabel("До этапа").fill("64-21");
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect(ranking.getByTestId("popularity-item-susanoo").getByText("5", { exact: true })).toBeVisible();
-  await expect(chapter64.getByText("1 уровень", { exact: true })).toBeVisible();
-  await expect(chapter64.getByTestId("popularity-chapter-levels").getByText("64–21", { exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: "Другое" }).click();
-  await expect(page.getByLabel("От этапа")).toHaveCount(0);
-  await expect(page.getByText(/Данные о других режимах неполные/)).toBeVisible();
-  await expect(ranking.getByTestId("popularity-item-iset").getByText("174", { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await detail.getByRole("combobox", { name: "Выбрать главу" }).selectOption("64");
+  await expect(detail.getByTestId("popularity-chapter-64").getByTestId("popularity-chapter-levels")).toBeVisible();
 
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.getByTestId("popularity-detail")).toBeVisible();
-  await expect(page.getByText("По режимам")).toBeVisible();
-  await expect(detail.getByText("Исида", { exact: true })).toBeVisible();
+  await applyRange(page, "64-21", "64-21");
+  await expect(susanoo.getByText("5", { exact: true })).toBeVisible();
+  await expect(detail.getByTestId("popularity-chapter-64").getByText("1 уровень")).toBeVisible();
+  await page.getByRole("combobox", { name: "Режим" }).selectOption("other");
+  await expect(page.getByText(/Данные о других режимах неполные/)).toBeVisible();
+  await expect(ranking(page).getByTestId("popularity-item-iset").getByText("174")).toBeVisible();
+  await filterButton(page).click();
+  await expect(panel(page).getByLabel("От этапа")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await info(page, "Исида").click();
+  await expect(detail.getByText("42 / 86")).toBeVisible();
+  await page.getByRole("combobox", { name: "Режим" }).selectOption("campaign");
+  await expect(susanoo.getByText("5", { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("switches between hero roles and lineup sizes and places names under portraits", async ({ page }) => {
-  await page.setViewportSize({ width: 1105, height: 1039 });
-  await page.goto("/mh-calculator/hero-popularity");
-  await expect(page.getByText("Популярность по проходкам")).toBeVisible();
-  const ranking = page.getByTestId("popularity-ranking");
-  const sort = await ranking.getByTestId("popularity-sort").boundingBox();
-  const search = await ranking.getByLabel("Поиск по героям").boundingBox();
-  const panel = await ranking.boundingBox();
-  const roleFilter = await ranking.getByTestId("popularity-roles").boundingBox();
-  const detail = await page.getByTestId("popularity-detail").boundingBox();
-  expect(roleFilter && sort && roleFilter.y + roleFilter.height <= sort.y).toBe(true);
-  expect(sort && search && sort.y + sort.height <= search.y).toBe(true);
-  expect(panel && detail && Math.abs(panel.width - detail.width) <= 40).toBe(true);
-  expect(search && panel && search.width >= panel.width - 36).toBe(true);
-  await expect(page.getByText("Проходки в выборке", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/По опубликованным победным боям|Обе границы включены/)).toHaveCount(0);
-  await expect(page.getByTestId("popularity-detail").getByTestId("popularity-chapter-70")).toHaveCount(0);
-  await expect(page.getByTestId("popularity-chapter-69").getByText("69–4", { exact: true })).toBeVisible();
+for (const width of [320, 360, 768, 1024, 1440]) {
+  test(`keeps filter controls aligned and preserves the table and scroll at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto("/mh-calculator/hero-popularity");
+    const table = page.getByTestId("popularity-table");
+    const scroll = page.getByTestId("popularity-scroll");
+    const trigger = filterButton(page);
+    await expect(entries(page).first()).toBeVisible();
+    await scroll.evaluate((node) => { node.scrollTop = 13; });
+    const readScroll = () => scroll.evaluate((node) => ({ top: node.scrollTop, height: node.scrollHeight, width: node.scrollWidth }));
+    const before = { trigger: await bounds(trigger), table: await bounds(table), scroll: await readScroll() };
+    await trigger.click();
+    await expect(panel(page)).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const position = await bounds(panel(page));
+    const role = await bounds(panel(page).getByRole("combobox", { name: "Роль" }));
+    const icon = await bounds(panel(page).getByTestId("popularity-role-chevron"));
+    const from = await bounds(panel(page).getByLabel("От этапа"));
+    const to = await bounds(panel(page).getByLabel("До этапа"));
+    const reset = await bounds(panel(page).getByRole("button", { name: "Сбросить" }));
+    const apply = await bounds(panel(page).getByRole("button", { name: "Применить" }));
 
-  const roles = page.getByTestId("popularity-roles");
-  await roles.getByRole("button", { name: "Поддержка" }).click();
-  await expect(ranking.getByTestId("popularity-item-susanoo")).toHaveCount(0);
-  await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
-  await page.getByLabel("От этапа").fill("51-19");
-  await page.getByLabel("До этапа").fill("51-19");
-  await page.getByRole("button", { name: "Применить" }).click();
-  await ranking.getByRole("button", { name: "Построения" }).click();
-  await expect(roles).toHaveCount(0);
-  const sizes = page.getByTestId("popularity-sizes");
-  const firstLineup = ranking.getByTestId("popularity-lineup").first();
+    expect(position.right).toBeCloseTo(before.trigger.right, 0);
+    expect(position.y).toBeGreaterThanOrEqual(before.trigger.bottom);
+    expect(position.x).toBeGreaterThanOrEqual(0);
+    expect(position.right).toBeLessThanOrEqual(width);
+    expect(role.y).toBeCloseTo(from.y, 0);
+    expect(to.y).toBeCloseTo(from.y, 0);
+    expect(role.height).toBeCloseTo(44, 0);
+    expect(from.height).toBeCloseTo(44, 0);
+    expect(icon.center).toBeCloseTo(role.center, 0);
+    expect(role.right - icon.right).toBeCloseTo(8, 0);
+    expect(from.x - role.right).toBeCloseTo(8, 0);
+    expect(to.x - from.right).toBeCloseTo(8, 0);
+    expect(apply.x - reset.right).toBeCloseTo(8, 0);
+    expect(apply.right).toBeCloseTo(to.right, 0);
+    expect(reset.width).toBeCloseTo(apply.width, 0);
+    expect(reset.center).toBeCloseTo(apply.center, 0);
+
+    const roleChoice = panel(page).getByRole("combobox", { name: "Роль" });
+    await roleChoice.selectOption({ label: "Поддержка" });
+    const spareTextWidth = await roleChoice.evaluate((node: HTMLSelectElement) => {
+      const style = getComputedStyle(node);
+      const canvas = document.createElement("canvas").getContext("2d");
+      if (!canvas) throw new Error("Could not measure the role label");
+      canvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const occupied = canvas.measureText(node.selectedOptions[0].label).width +
+        parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) +
+        parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+      return node.getBoundingClientRect().width - occupied;
+    });
+    expect(spareTextWidth).toBeGreaterThanOrEqual(2);
+    expect(await bounds(table)).toEqual(before.table);
+    expect(await readScroll()).toEqual(before.scroll);
+
+    await panel(page).getByLabel("От этапа").fill("64-21");
+    await panel(page).getByLabel("До этапа").fill("63");
+    await panel(page).getByRole("button", { name: "Применить" }).click();
+    const error = await bounds(panel(page).getByRole("alert"));
+    expect((await bounds(panel(page).getByRole("button", { name: "Применить" }))).y).toBeGreaterThan(error.bottom);
+    expect(await bounds(table)).toEqual(before.table);
+    expect(await readScroll()).toEqual(before.scroll);
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    expect(await readScroll()).toEqual(before.scroll);
+    await expect(ranking(page).getByTestId("popularity-item-susanoo")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test("switches chapter on tablet without moving the next row and compares two chapters on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/mh-calculator/hero-popularity");
+  await info(page, "Сусаноо").click();
+  const detail = page.getByTestId("popularity-detail");
+  await expect(detail.getByTestId("popularity-chapter-69").getByText("69–4", { exact: true })).toBeVisible();
+  const nextRow = ranking(page).getByTestId("popularity-item-iset");
+  const before = (await bounds(nextRow)).y;
+  await detail.getByRole("button", { name: "Глава 68" }).click();
+  await expect(detail.getByText("68–60", { exact: true })).toBeVisible();
+  expect((await bounds(nextRow)).y).toBeCloseTo(before, 0);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const rightChapter = detail.getByRole("combobox", { name: "Правая глава" });
+  await expect(rightChapter).toBeVisible();
+  const first = await bounds(detail.getByTestId("popularity-chapter-68"));
+  const second = await bounds(detail.getByTestId("popularity-chapter-69"));
+  expect(first.right).toBeLessThan(second.x);
+  expect(first.y).toBeCloseTo(second.y, 0);
+  await expect(detail.getByText("69–4", { exact: true })).toBeVisible();
+  await rightChapter.selectOption("64");
+  await expect(detail.getByTestId("popularity-chapter-64").getByText("64–21", { exact: true })).toBeVisible();
+});
+
+test("supports both composition sizes, names, roles and metric sorting", async ({ page }) => {
+  await page.setViewportSize({ width: 1105, height: 900 });
+  await page.goto("/mh-calculator/hero-popularity");
+  await filterButton(page).click();
+  await panel(page).getByRole("combobox", { name: "Роль" }).selectOption({ label: "Поддержка" });
+  await panel(page).getByRole("button", { name: "Применить" }).click();
+  await expect(ranking(page).getByTestId("popularity-item-susanoo")).toHaveCount(0);
+  await expect(ranking(page).getByTestId("popularity-item-iset").getByText("1", { exact: true })).toBeVisible();
+  await applyRange(page, "51-19", "51-19");
+  await ranking(page).getByRole("button", { name: "Построения" }).click();
+  const firstLineup = ranking(page).getByTestId("popularity-lineup").first();
   await expect(firstLineup.getByTestId("popularity-member")).toHaveCount(5);
-  await sizes.getByRole("button", { name: "По 3" }).click();
+  const select = page.getByRole("combobox", { name: "Размер состава" });
+  await select.selectOption("cores");
   await expect(firstLineup.getByTestId("popularity-member")).toHaveCount(3);
-  const firstMember = firstLineup.getByTestId("popularity-member").first();
-  const portrait = await firstMember.getByTestId("popularity-member-icon").boundingBox();
-  const name = await firstMember.getByText("Аполлон", { exact: true }).boundingBox();
-  expect(portrait).not.toBeNull();
-  expect(name).not.toBeNull();
-  if (portrait && name) expect(name.y).toBeGreaterThanOrEqual(portrait.y + portrait.height);
+  const member = firstLineup.getByTestId("popularity-member").first();
+  const portrait = await bounds(member.getByTestId("popularity-member-icon"));
+  const name = await bounds(member.getByText("Аполлон", { exact: true }));
+  expect(name.y).toBeGreaterThanOrEqual(portrait.bottom);
+  await ranking(page).getByRole("button", { name: "Разные уровни" }).click();
 
   await page.setViewportSize({ width: 320, height: 800 });
-  await sizes.getByRole("button", { name: "По 5" }).click();
+  await select.selectOption("teams");
   await expect(firstLineup.getByTestId("popularity-member")).toHaveCount(5);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await ranking.getByRole("button", { name: "Герои" }).click();
-  await expect(sizes).toHaveCount(0);
-  await page.getByRole("button", { name: "Сбросить" }).click();
-  await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
-  await expect(ranking.getByTestId("popularity-item-susanoo")).toHaveCount(0);
+  await entries(page).first().getByRole("button", { name: /^Инфо/ }).click();
+  await expect(page.getByTestId("popularity-detail").getByText("Аполлон", { exact: true })).toBeVisible();
+  await ranking(page).getByRole("button", { name: "Герои" }).click();
+  await filterButton(page).click();
+  await expect(panel(page).getByRole("combobox", { name: "Роль" })).toHaveValue("support");
+  await panel(page).getByRole("button", { name: "Сбросить" }).click();
+  await expect(ranking(page).getByTestId("popularity-item-iset")).toBeVisible();
+  await expect(ranking(page).getByTestId("popularity-item-susanoo")).toHaveCount(0);
 });
 
-test("uses one scrolling page and explicit card details on a narrow desktop", async ({ page }) => {
-  await page.setViewportSize({ width: 971, height: 831 });
-  await page.goto("/mh-calculator/hero-popularity");
-  const ranking = page.getByTestId("popularity-ranking");
-  const card = ranking.getByTestId("popularity-item-susanoo");
-  const detail = page.getByTestId("popularity-detail");
-  await expect(ranking.getByTestId(/^popularity-item-/)).toHaveCount(57);
-  await expect(detail).toHaveCount(0);
-  await page.setViewportSize({ width: 679, height: 831 });
-  const info = card.getByRole("button", { name: "Инфо — Сусаноо" });
-  const button = await info.boundingBox();
-  const name = await card.getByText("Сусаноо", { exact: true }).boundingBox();
-  const stats = await card.getByText("Использовался", { exact: true }).boundingBox();
-  expect(button && name && stats && button.x > name.x && button.y < stats.y).toBe(true);
-  await info.click();
-  await expect(detail).toBeVisible();
-  expect(await card.evaluate(node => node.nextElementSibling?.getAttribute("data-testid"))).toBe("popularity-detail");
-  const chapters = detail.getByTestId("popularity-chapters");
-  await expect(chapters.getByTestId(/^popularity-chapter-[0-9]+$/)).toHaveCount(37);
-  expect(await chapters.evaluate(node => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
-  await card.getByRole("button", { name: "Инфо — Сусаноо" }).click();
-  await expect(detail).toHaveCount(0);
-  await ranking.getByTestId("popularity-roles").getByRole("button", { name: "Поддержка" }).click();
-  await expect(card).toHaveCount(0);
-  await expect(ranking.getByTestId("popularity-item-iset")).toBeVisible();
-  await expect(ranking.getByRole("button", { name: "Показать ещё" })).toHaveCount(0);
-});
-
-test("scrolls to the final constructions without rendering the full list at once", async ({ page }) => {
+test("scrolls to the final compositions without rendering the full list at once", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/mh-calculator/hero-popularity");
-  const ranking = page.getByTestId("popularity-ranking");
-  await ranking.getByRole("button", { name: "Построения" }).click();
-  const cards = ranking.getByTestId(/^popularity-item-/);
+  await ranking(page).getByRole("button", { name: "Построения" }).click();
+  const cards = entries(page);
   await expect(cards.first()).toBeVisible();
   expect(await cards.count()).toBeLessThan(150);
   await cards.first().getByRole("button", { name: /^Инфо/ }).focus();
   for (let rank = 1; rank < 24; rank += 1) await page.keyboard.press("Tab");
-  const nextInfo = cards.filter({ has: page.getByText("25", { exact: true }) })
-    .getByRole("button", { name: /^Инфо/ });
-  await expect(nextInfo).toBeAttached();
+  const next = cards.nth(24).getByRole("button", { name: /^Инфо/ });
+  await expect(next).toBeAttached();
   await page.keyboard.press("Tab");
-  await expect(nextInfo).toBeFocused();
+  await expect(next).toBeFocused();
 
-  await ranking.getByRole("button", { name: "По 3" }).click();
+  await page.getByRole("combobox", { name: "Размер состава" }).selectOption("cores");
   await expect(cards.first().getByTestId("popularity-member")).toHaveCount(3);
-  expect(await cards.count()).toBeLessThan(150);
-  await expect(ranking.getByRole("button", { name: "Показать ещё" })).toHaveCount(0);
-
-  await ranking.evaluate(node => node.scrollIntoView({ block: "end" }));
-  const last = ranking.getByText("2343", { exact: true });
+  await ranking(page).evaluate((node) => node.scrollIntoView({ block: "end" }));
+  const last = ranking(page).getByText("2343", { exact: true });
   await expect(last).toBeAttached();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
+  expect(await last.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const text = range.getBoundingClientRect();
+    return range.getClientRects().length === 1 && text.width <= node.getBoundingClientRect().width;
+  })).toBe(true);
   expect(await cards.count()).toBeLessThan(150);
 
-  await page.getByRole("button", { name: "Другое" }).click();
+  await page.getByRole("combobox", { name: "Режим" }).selectOption("other");
   await expect(page.getByText(/Данные о других режимах неполные/)).toBeVisible();
+  await expect(filterButton(page)).toHaveCount(0);
   await expect(cards.first()).toBeVisible();
-  await ranking.evaluate(node => node.scrollIntoView({ block: "end" }));
-  await expect(ranking.getByText("746", { exact: true })).toBeAttached();
+  await ranking(page).evaluate((node) => node.scrollIntoView({ block: "end" }));
+  await expect(ranking(page).getByText("746", { exact: true })).toBeAttached();
 });
 
-test("reveals the desktop breakdown when a lower-ranked hero is selected", async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 280 });
+test("keeps all five portraits inside the row on a very narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 300, height: 800 });
   await page.goto("/mh-calculator/hero-popularity");
-  const from = page.getByLabel("От этапа");
-  const apply = page.getByRole("button", { name: "Применить" });
-  await from.fill("64-21");
-  await page.getByLabel("До этапа").fill("64-21");
-  await apply.click();
-  await expect(page.getByText(/В выборке меньше 20 проходок/)).toBeVisible();
-  await from.fill("invalid");
-  await apply.click();
-  const last = page.getByTestId("popularity-ranking").getByTestId(/^popularity-item-/).last();
-  await last.scrollIntoViewIfNeeded();
-  const detailTitle = page.getByRole("heading", { name: "Где используют" });
-  await expect(detailTitle).not.toBeInViewport();
-  await last.press("Enter");
-  await expect(detailTitle).toBeInViewport();
+  await ranking(page).getByRole("button", { name: "Построения" }).click();
+  const row = entries(page).first();
+  const button = await bounds(row.getByRole("button", { name: /^Инфо/ }));
+  const portraits = row.getByTestId("popularity-member-icon");
+  await expect(portraits).toHaveCount(5);
+  for (const portrait of await portraits.all()) {
+    const rect = await bounds(portrait);
+    expect(rect.right).toBeLessThanOrEqual(button.right - 16);
+    expect(rect.bottom).toBeLessThanOrEqual(button.bottom);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(300);
+});
+
+
+test("dismisses the filter overlay when keyboard focus leaves it", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 812 });
+  await page.goto("/mh-calculator/hero-popularity");
+  await filterButton(page).press("Enter");
+  await expect(panel(page)).toBeVisible();
+  for (const control of [
+    panel(page).getByRole("combobox", { name: "Роль" }),
+    panel(page).getByLabel("От этапа"),
+    panel(page).getByLabel("До этапа"),
+    panel(page).getByRole("button", { name: "Сбросить" }),
+    panel(page).getByRole("button", { name: "Применить" }),
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(control).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Как считаются показатели" })).toBeFocused();
 });
