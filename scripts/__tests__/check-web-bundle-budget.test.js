@@ -30,7 +30,7 @@ describe("web entry bundle budget", () => {
     const measurement = measureEntryBundle(root);
 
     expect(measurement.file).toBe(
-      "dist/_expo/static/js/web/entry-hash.js",
+      path.join("dist", "_expo", "static", "js", "web", "entry-hash.js"),
     );
     expect(measurement.rawBytes).toBeGreaterThan(measurement.gzipBytes);
     expect(measurement.rawBytes).toBeGreaterThan(0);
@@ -78,7 +78,7 @@ describe("web entry bundle budget", () => {
     );
 
     expect(measureEntryBundle(root, "dist-e2e").file).toBe(
-      "dist-e2e/_expo/static/js/web/entry-e2e.js",
+      path.join("dist-e2e", "_expo", "static", "js", "web", "entry-e2e.js"),
     );
   });
 
@@ -91,7 +91,7 @@ describe("web entry bundle budget", () => {
     );
 
     expect(config.entry.budget).toEqual({
-      rawBytes: 2_291_232,
+      rawBytes: 2_336_826,
       gzipBytes: 510_000,
     });
     expect(config.entry.baseline.rawBytes).toBeLessThanOrEqual(

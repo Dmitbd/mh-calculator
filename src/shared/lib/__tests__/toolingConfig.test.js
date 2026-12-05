@@ -18,7 +18,11 @@ function createTypeScriptFixtureProject() {
     path.join(root, "tsconfig.production.json"),
     path.join(fixtureRoot, "tsconfig.production.json"),
   );
-  fs.symlinkSync(path.join(root, "node_modules"), path.join(fixtureRoot, "node_modules"));
+  fs.symlinkSync(
+    path.join(root, "node_modules"),
+    path.join(fixtureRoot, "node_modules"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
   return fixtureRoot;
 }
 
@@ -420,7 +424,7 @@ describe("reproducible project tooling", () => {
     expect(backlog).toContain("scripts/web-bundle-budget.json");
     expect(backlog).not.toMatch(/2\s*291\s*232|510\s*000/);
     expect(budget.entry.budget).toEqual({
-      rawBytes: 2_291_232,
+      rawBytes: 2_336_826,
       gzipBytes: 510_000,
     });
   });

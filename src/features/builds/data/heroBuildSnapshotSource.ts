@@ -7,6 +7,7 @@ import {
 } from "./heroBuildSnapshot";
 import { loadRemoteHeroBuildSnapshot } from "./heroBuildSnapshotRemote";
 import {
+  compareHeroBuildSnapshotFreshness,
   loadLastKnownGoodHeroBuildSnapshot,
   saveLastKnownGoodHeroBuildSnapshot,
 } from "../storage/heroBuildSnapshotStorage";
@@ -23,13 +24,16 @@ let remoteInFlight: {
   key: string;
   promise: Promise<HeroBuildSnapshotSource>;
 } | null = null;
+let cachedRemote: { key: string; value: HeroBuildSnapshotSource } | null = null;
+let bundledSnapshot: ParsedHeroBuildSnapshot | null = null;
 
 export async function loadHeroBuildSnapshotFallback(): Promise<HeroBuildSnapshotSource> {
   const lastKnownGood = await loadLastKnownGoodHeroBuildSnapshot();
-  if (lastKnownGood) {
+  const bundled = getBundledSnapshot();
+  if (lastKnownGood && compareHeroBuildSnapshotFreshness(lastKnownGood, bundled) >= 0) {
     return { snapshot: lastKnownGood, source: "last-known-good" };
   }
-  return { snapshot: getBundledSnapshot(), source: "bundled" };
+  return { snapshot: bundled, source: "bundled" };
 }
 
 export async function loadAndCacheRemoteHeroBuildSnapshot(
@@ -39,12 +43,18 @@ export async function loadAndCacheRemoteHeroBuildSnapshot(
   if (!config) {
     throw new Error("Remote hero build snapshot is not configured");
   }
-  const key = `${manifest.contentVersion}\n${manifest.contentUpdatedAt}\n${manifest.resources.heroBuilds.etag}`;
+  const key = `${config.url}\n${config.anonKey}\n${manifest.contentVersion}\n${manifest.contentUpdatedAt}\n${manifest.resources.heroBuilds.etag}`;
+  if (cachedRemote?.key === key) {
+    return cachedRemote.value;
+  }
   if (remoteInFlight?.key !== key) {
     const promise = loadRemoteHeroBuildSnapshot({ config, manifest })
       .then(({ files, parsed }) => {
+        const value: HeroBuildSnapshotSource = { snapshot: parsed, source: "remote" };
+        // A late request for older metadata must not evict the current snapshot.
+        if (remoteInFlight?.promise === promise) cachedRemote = { key, value };
         persistLastKnownGoodInBackground(files);
-        return { snapshot: parsed, source: "remote" as const };
+        return value;
       })
       .finally(() => {
         if (remoteInFlight?.promise === promise) remoteInFlight = null;
@@ -77,7 +87,8 @@ export function getBuildSetFromSnapshot(
 }
 
 function getBundledSnapshot(): ParsedHeroBuildSnapshot {
-  return parseBundledHeroBuildSnapshot(bundledManifest, bundledResource);
+  bundledSnapshot ??= parseBundledHeroBuildSnapshot(bundledManifest, bundledResource);
+  return bundledSnapshot;
 }
 
 export function parseBundledHeroBuildSnapshot(

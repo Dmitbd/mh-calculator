@@ -69,6 +69,34 @@ describe("remote hero build snapshot", () => {
     );
   });
 
+  test.each([null, "1024"])("accepts non-streaming decoded snapshots with encoded Content-Length %s", async (length) => {
+    const response = responseFor([rpcSnapshotRow()]);
+    const result = await loadRemoteHeroBuildSnapshot({
+      config: { anonKey: "public", url: "https://example.supabase.co" },
+      fetchImpl: async () => ({ ...response, headers: { get: () => length } }),
+      manifest,
+    });
+    expect(result.parsed.heroBuilds.map(({ heroId }) => heroId)).toEqual(["bastet"]);
+  });
+
+  test.each(["invalid", String(HERO_BUILD_SNAPSHOT_OUTER_BYTES + 1)])("rejects invalid declared length %s before reading text", async (length) => {
+    const text = jest.fn(async () => "[]");
+    await expect(loadRemoteHeroBuildSnapshot({
+      config: { anonKey: "public", url: "https://example.supabase.co" },
+      fetchImpl: async () => ({ ...responseFor([]), text, headers: { get: () => length } }),
+      manifest,
+    })).rejects.toThrow();
+    expect(text).not.toHaveBeenCalled();
+  });
+
+  test("rejects oversized decoded non-streaming text before JSON parsing", async () => {
+    await expect(loadRemoteHeroBuildSnapshot({
+      config: { anonKey: "public", url: "https://example.supabase.co" },
+      fetchImpl: async () => ({ ...responseFor([]), text: async () => " ".repeat(HERO_BUILD_SNAPSHOT_OUTER_BYTES + 1) }),
+      manifest,
+    })).rejects.toThrow("budget");
+  });
+
   test.each([
     ["partial count", { published_count: 2 }],
     ["wrong version", { version: "hero-builds:bbbbbbbbbbbbbbbb" }],

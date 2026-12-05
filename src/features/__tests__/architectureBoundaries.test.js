@@ -86,7 +86,7 @@ test("shared production UI does not contain build-specific components", () => {
 });
 
 test("new feature presentation folders use components unless explicitly allowed", () => {
-  const allowedUiFolders = new Set(["src/features/divinity/ui"]);
+  const allowedUiFolders = new Set([path.join("src", "features", "divinity", "ui")]);
   const featureDirs = fs
     .readdirSync(path.join(repoRoot, "src/features"), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())

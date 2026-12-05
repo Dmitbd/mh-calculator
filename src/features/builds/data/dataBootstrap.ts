@@ -183,33 +183,24 @@ async function readBoundedResponseText(
   if (!response.body) {
     const contentLengthHeader = response.headers.get("Content-Length");
     if (
-      contentLengthHeader === null ||
-      !/^\d+$/.test(contentLengthHeader)
+      contentLengthHeader !== null &&
+      (!/^\d+$/.test(contentLengthHeader) ||
+        !Number.isSafeInteger(Number(contentLengthHeader)) ||
+        Number(contentLengthHeader) > MAX_BODY_LENGTH)
     ) {
       throw new BootstrapRequestError(
         "invalid-body",
-        "Bootstrap response requires a valid Content-Length.",
+        "Bootstrap response has an invalid or oversized Content-Length.",
       );
     }
-    const declaredByteLength = Number(contentLengthHeader);
-    if (
-      !Number.isSafeInteger(declaredByteLength) ||
-      declaredByteLength > MAX_BODY_LENGTH
-    ) {
+    // Fetch decodes compression; Content-Length describes encoded wire bytes
+    // and may also be absent or hidden by CORS. Bound the decoded text itself.
+    const text = await response.text();
+    const actualByteLength = new TextEncoder().encode(text).byteLength;
+    if (actualByteLength > MAX_BODY_LENGTH) {
       throw new BootstrapRequestError(
         "invalid-body",
         "Bootstrap response exceeds its size budget.",
-      );
-    }
-    const text = await response.text();
-    const actualByteLength = new TextEncoder().encode(text).byteLength;
-    if (
-      actualByteLength > MAX_BODY_LENGTH ||
-      actualByteLength !== declaredByteLength
-    ) {
-      throw new BootstrapRequestError(
-        "invalid-body",
-        "Bootstrap response length does not match Content-Length.",
       );
     }
     return text;

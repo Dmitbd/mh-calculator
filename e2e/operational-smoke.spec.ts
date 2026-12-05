@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 
 import { expect, test, type Page, type Route } from "@playwright/test";
 
@@ -71,20 +72,19 @@ function incompatibleBootstrapResponse() {
   };
 }
 
+function compatibleBootstrapResponse() {
+  return {
+    contentUpdatedAt: "2026-08-13T00:00:00.000000Z",
+    contentVersion: "e2e-v1",
+    resources: { heroBuilds: { etag: `sha256:${"a".repeat(64)}`, version: "e2e-v1" } },
+    schemaVersion: 1,
+    status: "ok",
+  };
+}
+
 async function mockRemoteCatalog(page: Page) {
   await page.route("https://e2e.invalid/functions/v1/bootstrap", (route) =>
-    fulfillJson(route, {
-      contentUpdatedAt: "2026-08-13T00:00:00.000000Z",
-      contentVersion: "e2e-v1",
-      resources: {
-        heroBuilds: {
-          etag: `sha256:${"a".repeat(64)}`,
-          version: "e2e-v1",
-        },
-      },
-      schemaVersion: 1,
-      status: "ok",
-    }),
+    fulfillJson(route, compatibleBootstrapResponse()),
   );
   await page.route(
     "https://e2e.invalid/rest/v1/rpc/get_published_hero_builds_snapshot",
@@ -167,6 +167,47 @@ test("remote catalog decision renders only accepted heroes", async ({ page }) =>
   await expect(page.getByText("Показаны локальные билды.")).toHaveCount(0);
 });
 
+test("compressed responses remain remote when fetch has no streaming body", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Response.prototype, "body", { get: () => null });
+  });
+  for (const [endpoint, body] of [
+    ["functions/v1/bootstrap", compatibleBootstrapResponse()],
+    ["rest/v1/rpc/get_published_hero_builds_snapshot", remoteSnapshotResponse()],
+  ] as const) {
+    await page.route(`https://e2e.invalid/${endpoint}`, route => {
+      const decoded = JSON.stringify(body);
+      // Route.fulfill supplies Fetch's decoded body; keep the wire-size header
+      // that the real gzip server sends, rather than injecting binary gzip text.
+      const compressed = gzipSync(decoded);
+      return route.fulfill({
+        body: decoded,
+        contentType: "application/json",
+        headers: { "Content-Length": String(compressed.byteLength) },
+      });
+    });
+  }
+  await page.goto("/mh-calculator/heroes");
+  await expect(page.getByText("Бастет")).toBeVisible();
+  await expect(page.getByText("Морана")).toHaveCount(0);
+  await expect(page.getByText("Показаны локальные билды.")).toHaveCount(0);
+});
+
+test("catalog to hero navigation reuses the already validated full resource", async ({ page }) => {
+  let resourceRequests = 0;
+  page.on("request", request => {
+    if (request.url().endsWith("/rpc/get_published_hero_builds_snapshot")) resourceRequests += 1;
+  });
+  await mockRemoteCatalog(page);
+  await page.goto("/mh-calculator/heroes");
+  await page.getByText("Бастет", { exact: true }).click();
+  await expect(page.getByText("Axe of Pangu")).toBeVisible();
+  expect(resourceRequests).toBe(1);
+  await page.getByRole("button", { name: "Назад" }).click();
+  await expect(page.getByText("Бастет", { exact: true })).toBeVisible();
+  expect(resourceRequests).toBe(1);
+});
+
 test("fallback catalog decision remains visible and diagnosable", async ({ page }) => {
   await page.route("https://e2e.invalid/functions/v1/bootstrap", (route) =>
     fulfillJson(route, incompatibleBootstrapResponse()),
@@ -174,6 +215,11 @@ test("fallback catalog decision remains visible and diagnosable", async ({ page 
   await page.goto("/mh-calculator/heroes");
   await expect(page.getByText("Показаны локальные билды.")).toBeVisible();
   await expect(page.getByText("Бастет")).toBeVisible();
+  for (const name of ["Белобог и Чернобог", "Нинхурсаг", "Пандора", "Прометей"]) {
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  }
+  await page.getByText("Пандора", { exact: true }).click();
+  await expect(page.getByText("Yasakani Magatama")).toBeVisible();
 });
 
 test("public build view renders the accepted build", async ({ page }) => {
