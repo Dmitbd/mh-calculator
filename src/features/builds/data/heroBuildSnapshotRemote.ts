@@ -169,12 +169,17 @@ function parseRemoteResponse(
 async function readBoundedText(response: SnapshotResponse): Promise<string> {
   if (!response.body) {
     const length = response.headers.get("Content-Length");
-    if (!length || !/^\d+$/.test(length) || Number(length) > HERO_BUILD_SNAPSHOT_OUTER_BYTES) {
-      throw new Error("Remote hero build snapshot requires a bounded Content-Length");
+    if (length !== null && (
+      !/^\d+$/.test(length) ||
+      !Number.isSafeInteger(Number(length)) ||
+      Number(length) > HERO_BUILD_SNAPSHOT_OUTER_BYTES
+    )) {
+      throw new Error("Remote hero build snapshot has an invalid or oversized Content-Length");
     }
     const text = await response.text();
-    if (new TextEncoder().encode(text).byteLength !== Number(length)) {
-      throw new Error("Remote hero build snapshot length is invalid");
+    // Content-Length is encoded wire size, not the decoded Fetch text size.
+    if (new TextEncoder().encode(text).byteLength > HERO_BUILD_SNAPSHOT_OUTER_BYTES) {
+      throw new Error("Remote hero build snapshot exceeds its byte budget");
     }
     return text;
   }

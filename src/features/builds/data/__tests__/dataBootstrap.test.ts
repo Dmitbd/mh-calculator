@@ -173,7 +173,6 @@ describe("data bootstrap", () => {
   });
 
   test.each([
-    ["missing", null],
     ["invalid", "many"],
     ["oversized", String(32 * 1024 + 1)],
   ])("rejects %s Content-Length before native text fallback", async (_label, length) => {
@@ -193,19 +192,24 @@ describe("data bootstrap", () => {
     expect(readText).not.toHaveBeenCalled();
   });
 
-  test("verifies native fallback Content-Length using encoded multibyte bytes", async () => {
+  test.each([null, "227"])("accepts decoded non-streaming JSON with encoded Content-Length %s", async (contentLength) => {
     const body = JSON.stringify({ ...validManifest, contentVersion: "версия" });
-    const characterLength = body.length;
-    expect(new TextEncoder().encode(body).byteLength).toBeGreaterThan(characterLength);
 
     await expect(
       requestBootstrap({
         config: { anonKey: "anon", url: "https://project.supabase.co" },
         fetchImpl: jest.fn(async () =>
-          responseFor(body, { contentLength: String(characterLength) }),
+          responseFor(body, { contentLength }),
         ),
       }),
-    ).rejects.toMatchObject({ kind: "invalid-body" });
+    ).resolves.toMatchObject({ contentVersion: "версия" });
+  });
+
+  test("rejects an oversized decoded body even with a small encoded length", async () => {
+    await expect(requestBootstrap({
+      config: { anonKey: "anon", url: "https://project.supabase.co" },
+      fetchImpl: async () => responseFor(" ".repeat(32 * 1024 + 1), { contentLength: "227" }),
+    })).rejects.toMatchObject({ kind: "invalid-body" });
   });
 
   test("cancels an over-budget stream before releasing its reader", async () => {

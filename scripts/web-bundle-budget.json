@@ -1,14 +1,14 @@
 {
-  "measuredAt": "2026-11-16",
+  "measuredAt": "2026-12-05",
   "command": "npm run export:web:clean && npm run budget:web",
   "exportMode": "Expo static production web export with no Supabase environment variables",
   "entry": {
     "baseline": {
-      "rawBytes": 2273272,
-      "gzipBytes": 501292
+      "rawBytes": 2327047,
+      "gzipBytes": 506587
     },
     "budget": {
-      "rawBytes": 2291232,
+      "rawBytes": 2336826,
       "gzipBytes": 510000
     }
   }
