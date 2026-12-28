@@ -140,7 +140,7 @@ test.afterEach(async ({ page }) => {
   ).toEqual([]);
 });
 
-test("initial loader waits for a source before remote catalog content", async ({
+test("slow bootstrap releases the loader for a usable local catalog before failure", async ({
   page,
 }) => {
   let releaseBootstrap!: () => void;
@@ -153,10 +153,34 @@ test("initial loader waits for a source before remote catalog content", async ({
 
   await page.goto("/mh-calculator/heroes");
 
-  await expect(page.getByRole("progressbar", { name: "Загружаем билды" })).toBeVisible();
-  await expect(page.getByText("Бастет")).toHaveCount(0);
+  await expect(page.getByText("Загружаем данные с сервера…")).toBeVisible();
+  await expect(page.getByText("Бастет")).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Загружаем билды" })).toHaveCount(0);
+  await page.getByLabel("Поиск героя").fill("Пандора");
+  await expect(page.getByText("Пандора", { exact: true })).toBeVisible();
   releaseBootstrap();
-  await expect(page.getByText("Показаны локальные билды.")).toBeVisible();
+  await expect(page.getByText("Используются локальные данные.")).toBeVisible();
+});
+
+test("slow snapshot preserves the active filter and dismisses its success notice", async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("https://e2e.invalid/functions/v1/bootstrap", (route) =>
+    fulfillJson(route, compatibleBootstrapResponse()),
+  );
+  await page.route("https://e2e.invalid/rest/v1/rpc/get_published_hero_builds_snapshot", async (route) => {
+    await gate;
+    await fulfillJson(route, remoteSnapshotResponse());
+  });
+  await page.goto("/mh-calculator/heroes");
+  await expect(page.getByText("Загружаем данные с сервера…")).toBeVisible();
+  const search = page.getByLabel("Поиск героя");
+  await search.fill("Бастет");
+  release();
+  const success = page.getByText("Данные загружены с сервера.");
+  await expect(success).toBeVisible();
+  await expect(search).toHaveValue("Бастет");
+  await expect(success).toHaveCount(0);
 });
 
 test("remote catalog decision renders only accepted heroes", async ({ page }) => {
@@ -164,7 +188,7 @@ test("remote catalog decision renders only accepted heroes", async ({ page }) =>
   await page.goto("/mh-calculator/heroes");
   await expect(page.getByText("Бастет")).toBeVisible();
   await expect(page.getByText("Морана")).toHaveCount(0);
-  await expect(page.getByText("Показаны локальные билды.")).toHaveCount(0);
+  await expect(page.getByText("Используются локальные данные.")).toHaveCount(0);
 });
 
 test("compressed responses remain remote when fetch has no streaming body", async ({ page }) => {
@@ -190,7 +214,7 @@ test("compressed responses remain remote when fetch has no streaming body", asyn
   await page.goto("/mh-calculator/heroes");
   await expect(page.getByText("Бастет")).toBeVisible();
   await expect(page.getByText("Морана")).toHaveCount(0);
-  await expect(page.getByText("Показаны локальные билды.")).toHaveCount(0);
+  await expect(page.getByText("Используются локальные данные.")).toHaveCount(0);
 });
 
 test("catalog to hero navigation reuses the already validated full resource", async ({ page }) => {
@@ -213,7 +237,7 @@ test("fallback catalog decision remains visible and diagnosable", async ({ page 
     fulfillJson(route, incompatibleBootstrapResponse()),
   );
   await page.goto("/mh-calculator/heroes");
-  await expect(page.getByText("Показаны локальные билды.")).toBeVisible();
+  await expect(page.getByText("Используются локальные данные.")).toBeVisible();
   await expect(page.getByText("Бастет")).toBeVisible();
   for (const name of ["Белобог и Чернобог", "Нинхурсаг", "Пандора", "Прометей"]) {
     await expect(page.getByText(name, { exact: true })).toBeVisible();

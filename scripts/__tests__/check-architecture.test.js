@@ -177,6 +177,29 @@ test("keeps external imports in the graph and excludes test sources", () => {
   expect(findArchitectureViolations(graph, [forbidFeatureB])).toEqual([]);
 });
 
+test("keeps hero source hooks independent of presentation", () => {
+  const projectRoot = createProject({
+    "src/features/heroes/hooks/useSource.ts": [
+      'import "../screens/Screen";',
+      'import "../components/Panel";',
+      'import "@/shared/ui/Toast";',
+      'import "@/features/builds";',
+      'import "../model/sourceSelection";',
+    ].join("\n"),
+    "src/features/heroes/screens/Screen.ts": "export {};",
+    "src/features/heroes/components/Panel.ts": "export {};",
+    "src/shared/ui/Toast.ts": "export {};",
+    "src/features/builds/index.ts": "export {};",
+    "src/features/heroes/model/sourceSelection.ts": "export {};",
+  });
+  const violations = findArchitectureViolations(buildGraph(projectRoot), createProjectArchitectureRules());
+  expect(violations.map(({ rule }) => rule)).toEqual([
+    "hero-source-hooks-cannot-import-presentation",
+    "hero-source-hooks-cannot-import-presentation",
+    "hero-source-hooks-cannot-import-presentation",
+  ]);
+});
+
 test("rejects production imports from tests and testing fixtures", () => {
   const projectRoot = createProject({
     "src/features/a/screens/Screen.ts":

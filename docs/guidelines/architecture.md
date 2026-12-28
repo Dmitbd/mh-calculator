@@ -11,6 +11,7 @@ Production import boundaries are enforced by `npm run architecture:check`. An in
 - `app/` MUST contain thin Expo Router entrypoints only.
 - `src/features/<feature>/` MUST own feature-specific screens, presentation components, hooks, model, storage, stateless transformations, types, feature data/transport, and tests when those concerns exist.
 - Feature folders MUST NOT create empty directories only to satisfy the ownership list.
+- `src/features/heroes/hooks/` coordinates source selection for the catalog and detail screens. Hooks use the public `@/features/builds` transport, keep transitions under `heroes/model` and MUST NOT import hero screens, hero presentation components or shared UI. The `hero-source-hooks-cannot-import-presentation` check enforces these edges.
 - `src/features/auth/` MUST own the reusable administrative session/claim contract; consumers use only its public `index.ts` API.
 - `src/features/builds/` MUST contain reusable build presentation components and build UI types shared by admin and user-facing build screens.
 - `src/features/builds/data/` MUST own the public hero-build bootstrap/snapshot transport, generated published-build fallback, typed database schema and build-specific Supabase client adapter.

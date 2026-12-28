@@ -108,8 +108,25 @@ export function beginResource<
   return replaceResource(state, key, {
     ...current,
     error: null,
-    isRefreshing: current.data !== null,
-    source: current.data === null ? "checking" : current.source,
+    isRefreshing: current.source !== "checking",
+  });
+}
+
+export function showLocalResource<
+  TResources extends Record<string, unknown>,
+  TKey extends keyof TResources,
+>(
+  state: SourceSelectionState<TResources>,
+  key: TKey,
+  data: TResources[TKey],
+): SourceSelectionState<TResources> {
+  const current = state.resources[key];
+  if (current.source === "remote") return state;
+  return replaceResource(state, key, {
+    ...current,
+    data,
+    source: "fallback",
+    isRefreshing: current.error === null,
   });
 }
 
@@ -139,10 +156,10 @@ export function rejectResource<
 ): SourceSelectionState<TResources> {
   const current = state.resources[key];
   return replaceResource(state, key, {
-    data: current.data ?? state.fallbacks[key],
+    data: current.source === "checking" ? state.fallbacks[key] : current.data,
     error,
     isRefreshing: false,
-    source: current.data === null ? "fallback" : current.source,
+    source: current.source === "checking" ? "fallback" : current.source,
   });
 }
 
