@@ -32,7 +32,7 @@ test("a slow image never blocks the catalog and offscreen portraits load on scro
       errors.push(message.text());
     }
   });
-  await page.route("https://e2e.invalid/functions/v1/bootstrap", (route) =>
+  await page.route("https://*/functions/v1/bootstrap", (route) =>
     route.fulfill({ json: { status: "unavailable" } }),
   );
   await page.route("**/img/**", async (route) => {
@@ -59,15 +59,25 @@ test("a slow image never blocks the catalog and offscreen portraits load on scro
   }
 });
 
-test("phone rankings mount additional results on scroll", async ({ page }) => {
+test("phone rankings load on scroll and preserve the chapter of an expanded row", async ({ page }) => {
   await page.goto("/mh-calculator/hero-popularity");
-  const entries = page.locator('[data-testid^="popularity-item-"]');
-  await expect(entries.first()).toBeInViewport();
-  const first = await entries.first().getAttribute("data-testid");
-  const last = await entries.last().getAttribute("data-testid");
-  await page.getByTestId("popularity-scroll").evaluate((node) => { node.scrollTop = node.scrollHeight; });
-  await expect.poll(() => entries.last().getAttribute("data-testid")).not.toBe(last);
-  await page.getByTestId("popularity-scroll").evaluate((node) => { node.scrollTop = 0; });
-  await expect(entries.first()).toHaveAttribute("data-testid", first!);
-  await expect(entries.first()).toBeInViewport();
+  const scroll = page.getByTestId("popularity-scroll");
+  const first = page.getByTestId("popularity-item-susanoo");
+  const oberon = page.getByTestId("popularity-item-oberon");
+  await expect(first).toBeInViewport();
+  await expect(oberon).toHaveCount(0);
+  await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await oberon.getByRole("button").tap();
+  await page.getByRole("button", { name: "Глава 39" }).tap();
+  const selected = page.getByTestId("popularity-chapter-39");
+  await expect(selected).toBeVisible();
+  await scroll.evaluate((node) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    node.scrollTop = 0;
+  });
+  await expect(first).toBeInViewport();
+  await expect(selected).not.toBeInViewport();
+  await scroll.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await expect(oberon).toBeAttached();
+  await expect(selected).toBeVisible();
 });

@@ -170,19 +170,19 @@ function ActiveFilter({ name, onRemove }: { name: string; onRemove: () => void }
   );
 }
 function RankingWindow({
-  first, estimatedHeight, renderRows, getScrollRoot,
+  keepMounted, estimatedHeight, renderRows, getScrollRoot,
 }: {
-  first: boolean;
+  keepMounted: boolean;
   estimatedHeight: number;
   renderRows: () => ReactNode;
   getScrollRoot: () => Element | null;
 }) {
   const element = useRef<View>(null);
   const measuredHeight = useRef<number | null>(null);
-  const [visible, setVisible] = useState(first);
+  const [visible, setVisible] = useState(keepMounted);
 
   useEffect(() => {
-    if (first) return;
+    if (keepMounted) return;
     // React Native Web attaches the View ref to its host DOM element.
     const node = element.current as unknown as HTMLElement;
     const observer = new IntersectionObserver(([entry]) => {
@@ -195,11 +195,12 @@ function RankingWindow({
     }, { root: getScrollRoot(), rootMargin: "1000px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [first, getScrollRoot]);
+  }, [keepMounted, getScrollRoot]);
 
+  const mounted = keepMounted || visible;
   return (
-    <View ref={element} style={visible ? styles.entries : { height: measuredHeight.current ?? estimatedHeight }}>
-      {visible && renderRows()}
+    <View ref={element} style={mounted ? styles.entries : { height: measuredHeight.current ?? estimatedHeight }}>
+      {mounted && renderRows()}
     </View>
   );
 }
@@ -419,8 +420,12 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
           {windowRowsEnabled ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
             const start = index * rowsPerWindow;
             const windowRows = matching.slice(start, start + rowsPerWindow);
+            // CampaignChapters owns the selected chapter. Keep its window alive
+            // even after touch scrolling moves focus away from the open entry.
+            const expanded = layout === "phone" && selectedKey !== null &&
+              windowRows.some(({ row }) => row.key === selectedKey);
             return (
-              <RankingWindow key={start} first={start === 0} getScrollRoot={getScrollRoot}
+              <RankingWindow key={start} keepMounted={start === 0 || expanded} getScrollRoot={getScrollRoot}
                 estimatedHeight={windowRows.length * (layout === "desktop" ? 58 : 45)}
                 renderRows={() => windowRows.map(renderRow)} />
             );
