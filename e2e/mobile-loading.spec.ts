@@ -81,3 +81,22 @@ test("phone rankings load on scroll and preserve the chapter of an expanded row"
   await expect(oberon).toBeAttached();
   await expect(selected).toBeVisible();
 });
+
+test("phone rankings keep the selected chapter when sorting or searching for the open hero", async ({ page }) => {
+  await page.goto("/mh-calculator/hero-popularity");
+  const info = page.getByTestId("popularity-item-susanoo").getByRole("button");
+  await info.tap();
+  await page.getByRole("button", { name: "Глава 64", exact: true }).tap();
+  const selected = page.getByTestId("popularity-chapter-64");
+  await expect(selected).toBeVisible();
+  await page.getByRole("button", { name: "Уровни", exact: true }).tap();
+  await expect(selected).toBeVisible();
+  const search = page.getByLabel("Поиск по героям");
+  await search.fill("Сусаноо");
+  await expect(selected).toBeVisible();
+  await search.fill("");
+  await expect(selected).toBeVisible();
+  await info.tap();
+  await info.tap();
+  await expect(page.getByTestId("popularity-chapter-69")).toBeVisible();
+});

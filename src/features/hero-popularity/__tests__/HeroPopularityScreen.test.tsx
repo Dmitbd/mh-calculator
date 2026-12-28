@@ -227,6 +227,7 @@ test("keeps an expanded phone chapter while unmounting inactive windows on scrol
     ownerDocument: { activeElement: null },
     offsetHeight: 4800,
     contains: () => false,
+    focus: () => {},
   }) });
   try {
     await screen.findByText("Популярность по проходкам");
@@ -236,6 +237,24 @@ test("keeps an expanded phone chapter while unmounting inactive windows on scrol
     fireEvent.press(screen.getByRole("button", { name: "Глава 39" }));
     act(() => observers[1]([{ isIntersecting: false }]));
     expect(screen.getByTestId("popularity-chapter-39")).toBeTruthy();
+
+    openDetails("susanoo");
+    expect(screen.getByTestId("popularity-chapter-69")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Глава 64" }));
+    fireEvent.press(screen.getByRole("button", { name: "Уровни" }));
+    expect(screen.getByTestId("popularity-chapter-64")).toBeTruthy();
+    const search = screen.getByLabelText("Поиск по героям");
+    fireEvent.changeText(search, "Сусаноо");
+    expect(screen.getByTestId("popularity-chapter-64")).toBeTruthy();
+    fireEvent.changeText(search, "");
+    expect(screen.getByTestId("popularity-chapter-64")).toBeTruthy();
+    openDetails("susanoo");
+    openDetails("susanoo");
+    expect(screen.getByTestId("popularity-chapter-69")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Глава 64" }));
+    changeRange("63", "69");
+    expect(screen.getByTestId("popularity-chapter-69")).toBeTruthy();
+    changeRange("", "");
 
     observers.length = 0;
     fireEvent.press(screen.getByRole("button", { name: "Построения" }));
