@@ -47,7 +47,8 @@
 - [src/shared/ui/AppImage.tsx](../src/shared/ui/AppImage.tsx) — общий фиксированный loading/error-контейнер URL-изображения
 - [src/shared/ui/PixelIconLoader.tsx](../src/shared/ui/PixelIconLoader.tsx) — локальная пиксельная анимация «Тетрис-ряд» для иконок
 - [src/shared/ui/useImageLoadingTransition.ts](../src/shared/ui/useImageLoadingTransition.ts) — anti-flicker, завершение движения, error и reduced-motion состояния
-- [src/shared/ui/ScreenLoader.tsx](../src/shared/ui/ScreenLoader.tsx) — общий полноэкранный и встроенный loader
+- [src/shared/ui/ScreenLoader.tsx](../src/shared/ui/ScreenLoader.tsx) — общий полноэкранный и встроенный loader с CSS-анимацией на вебе до загрузки JavaScript
+- [src/shared/ui/useNearViewport.ts](../src/shared/ui/useNearViewport.ts) — отложенная загрузка изображений при прокрутке с телефона
 - [src/features/admin/hooks/useDivinityBranchBuilder.ts](../src/features/admin/hooks/useDivinityBranchBuilder.ts) — состояние и сборка payload
 - [src/features/admin/model/builderEditorReducer.ts](../src/features/admin/model/builderEditorReducer.ts) — чистые переходы редактируемого draft
 - [src/features/admin/model/asyncRequestIdentity.ts](../src/features/admin/model/asyncRequestIdentity.ts) — generation identity, атомарные channel-latches и единый controller асинхронных операций screen

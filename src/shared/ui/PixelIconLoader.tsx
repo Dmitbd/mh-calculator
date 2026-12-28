@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Animated, Easing, StyleSheet, View } from "react-native";
+import { Animated, Easing, Platform, StyleSheet, View } from "react-native";
 
 import type { ImageLoadingPhase } from "./useImageLoadingTransition";
 
@@ -69,7 +69,7 @@ export function PixelIconLoader({
             duration: 620,
             easing: Easing.linear,
             toValue: 1,
-            useNativeDriver: true,
+            useNativeDriver: Platform.OS !== "web",
           }),
         ),
       ),
@@ -91,7 +91,7 @@ export function PixelIconLoader({
       duration: 360,
       easing: Easing.inOut(Easing.cubic),
       toValue: 1,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== "web",
     });
     finishAnimation.start();
 

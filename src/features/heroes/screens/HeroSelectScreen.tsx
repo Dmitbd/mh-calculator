@@ -18,9 +18,7 @@ import {
   filterHeroes,
 } from "@/features/heroes/utils/heroListFilters";
 import { groupHeroesByZone } from "@/features/heroes/utils/heroListGrouping";
-import { getHeroCatalogCriticalImageSources } from "@/features/heroes/utils/heroCriticalImages";
 
-import { useCriticalImagePreload } from "@/shared/lib/imagePreload";
 import { ScreenHeader, SCREEN_HEADER_HEIGHT } from "@/shared/ui/ScreenHeader";
 import { ScreenLoader } from "@/shared/ui/ScreenLoader";
 import {
@@ -236,26 +234,14 @@ export function HeroSelectScreen() {
     const filtered = filterHeroes(buildReadyHeroes, filters);
     return groupHeroesByZone(filtered);
   }, [catalogState.selection.resources.heroBuilds.data, filters]);
-  const criticalImageSources = useMemo(
-    () =>
-      getHeroCatalogCriticalImageSources(
-        zoneGroups.flatMap((group) => group.heroes),
-      ),
-    [zoneGroups],
-  );
 
   const heroBuildsSource = catalogState.selection.resources.heroBuilds;
-  const criticalImagesReady = useCriticalImagePreload(criticalImageSources, {
-    enabled: heroBuildsSource.source !== "checking",
-    readinessKey: heroBuildsSource.source,
-    resetOnReadinessKeyChange: false,
-  });
   const isInitialContentLoading =
-    heroBuildsSource.source === "checking" || !criticalImagesReady;
+    heroBuildsSource.source === "checking";
 
-  const openHero = (heroId: string) => {
+  const openHero = useCallback((heroId: string) => {
     router.push({ pathname: "/heroes/[heroId]", params: { heroId } });
-  };
+  }, []);
 
   return (
     <View style={styles.screen}>
@@ -281,13 +267,7 @@ export function HeroSelectScreen() {
         )}
 
         {isInitialContentLoading ? (
-          <ScreenLoader
-            label={
-              heroBuildsSource.source === "checking"
-                ? "Загружаем билды"
-                : "Подготавливаем иконки"
-            }
-          />
+          <ScreenLoader label="Загружаем билды" />
         ) : null}
 
         {!isInitialContentLoading &&

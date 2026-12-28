@@ -169,7 +169,7 @@ function ActiveFilter({ name, onRemove }: { name: string; onRemove: () => void }
     </Pressable>
   );
 }
-function LineupWindow({
+function RankingWindow({
   first, estimatedHeight, renderRows, getScrollRoot,
 }: {
   first: boolean;
@@ -311,7 +311,7 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
       )}
     </Fragment>
   );
-  const windowLineups = !isHeroView && matching.length > rowsPerWindow &&
+  const windowRowsEnabled = (!isHeroView || layout === "phone") && matching.length > rowsPerWindow &&
     Platform.OS === "web" && typeof IntersectionObserver !== "undefined";
   const itemWith = isHeroView ? "этим героем" : "этим составом";
 
@@ -415,12 +415,12 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
           <SortButton metric="reports" layout={layout} extraNarrow={extraNarrow} active={sort === "reports"} onPress={setSort} />
           <SortButton metric="stages" layout={layout} extraNarrow={extraNarrow} active={sort === "stages"} onPress={setSort} />
         </View>
-        <View style={styles.entries} key={windowLineups ? JSON.stringify([mode, range, kind, sort, query, layout, extraNarrow]) : undefined}>
-          {windowLineups ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
+        <View style={styles.entries} key={windowRowsEnabled ? JSON.stringify([mode, range, kind, role, sort, query, layout, extraNarrow]) : undefined}>
+          {windowRowsEnabled ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
             const start = index * rowsPerWindow;
             const windowRows = matching.slice(start, start + rowsPerWindow);
             return (
-              <LineupWindow key={start} first={start === 0} getScrollRoot={getScrollRoot}
+              <RankingWindow key={start} first={start === 0} getScrollRoot={getScrollRoot}
                 estimatedHeight={windowRows.length * (layout === "desktop" ? 58 : 45)}
                 renderRows={() => windowRows.map(renderRow)} />
             );

@@ -9,7 +9,6 @@ const mockRouter = {
   push: jest.fn(),
 };
 const mockGetSupabaseClient = jest.fn<unknown, []>(() => null);
-const mockUseCriticalImagePreload = jest.fn(() => true);
 const mockLoadDataBootstrap = jest.fn();
 const mockLoadAndCacheRemoteHeroBuildSnapshot = jest.fn();
 const mockLoadHeroBuildSnapshotFallback = jest.fn();
@@ -56,10 +55,6 @@ jest.mock("@/features/builds", () => {
         : mockLoadHeroBuildSnapshotFallback(...args),
   };
 });
-
-jest.mock("@/shared/lib/imagePreload", () => ({
-  useCriticalImagePreload: () => mockUseCriticalImagePreload(),
-}));
 
 jest.mock("@/features/heroes/model/sourceSelection", () => {
   const actual = jest.requireActual("@/features/heroes/model/sourceSelection");
@@ -123,7 +118,6 @@ describe("HeroSelectScreen", () => {
     mockAcceptResourceTransition.mockClear();
     mockRejectBootstrapTransition.mockClear();
     mockRejectResourceTransition.mockClear();
-    mockUseCriticalImagePreload.mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -149,20 +143,14 @@ describe("HeroSelectScreen", () => {
     });
   });
 
-  test("waits for initial critical images before showing fallback cards", () => {
-    mockUseCriticalImagePreload.mockReturnValue(false);
+  test("opens a fallback card without waiting for image events", () => {
+    render(<HeroSelectScreen />);
 
-    const view = render(<HeroSelectScreen />);
-
-    expect(
-      screen.getByRole("progressbar", { name: "Подготавливаем иконки" }),
-    ).toBeTruthy();
-    expect(screen.queryByText("Бастет")).toBeNull();
-
-    mockUseCriticalImagePreload.mockReturnValue(true);
-    view.rerender(<HeroSelectScreen />);
-
-    expect(screen.getByText("Бастет")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    fireEvent.press(screen.getByText("Бастет"));
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: "/heroes/[heroId]", params: { heroId: "bastet" },
+    });
   });
 
   test("does not show heroes from master catalog without builds", () => {

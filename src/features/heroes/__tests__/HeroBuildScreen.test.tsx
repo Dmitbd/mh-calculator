@@ -30,7 +30,6 @@ const mockAcceptBootstrapTransition = jest.fn();
 const mockAcceptResourceTransition = jest.fn();
 const mockRejectBootstrapTransition = jest.fn();
 const mockRejectResourceTransition = jest.fn();
-const mockUseCriticalImagePreload = jest.fn(() => true);
 const remoteBootstrap = {
   manifest: {
     status: "ok",
@@ -75,10 +74,6 @@ jest.mock("@/features/builds", () => {
       mockLoadHeroBuildSnapshotFallback(...args),
   };
 });
-
-jest.mock("@/shared/lib/imagePreload", () => ({
-  useCriticalImagePreload: () => mockUseCriticalImagePreload(),
-}));
 
 jest.mock("@/features/heroes/model/sourceSelection", () => {
   const actual = jest.requireActual("@/features/heroes/model/sourceSelection");
@@ -148,7 +143,6 @@ describe("HeroBuildScreen", () => {
     mockAcceptResourceTransition.mockClear();
     mockRejectBootstrapTransition.mockClear();
     mockRejectResourceTransition.mockClear();
-    mockUseCriticalImagePreload.mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -175,40 +169,23 @@ describe("HeroBuildScreen", () => {
     expect(screen.getByLabelText("Select Боссы build tab")).toBeTruthy();
   });
 
-  test("waits for selected hero metadata before showing the initial build", () => {
-    mockUseCriticalImagePreload.mockReturnValue(false);
+  test("shows the initial build while metadata images are still pending", () => {
+    render(<HeroBuildScreen heroId="bastet" initialAdminSession={null} />);
 
-    const view = render(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
-
-    expect(
-      screen.getByRole("progressbar", { name: "Загружаем билд" }),
-    ).toBeTruthy();
-    expect(screen.queryByText("Axe of Pangu")).toBeNull();
-
-    mockUseCriticalImagePreload.mockReturnValue(true);
-    view.rerender(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
-
+    expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByText("Axe of Pangu")).toBeTruthy();
   });
 
-  test("keeps one loader mounted across backend and critical image phases", async () => {
+  test("releases the loader as soon as the backend resolves, before image events", async () => {
     let resolveBuild!: (source: unknown) => void;
     mockGetSupabaseClient.mockReturnValue({});
-    mockUseCriticalImagePreload.mockReturnValue(false);
     mockLoadAndCacheRemoteHeroBuildSnapshot.mockReturnValue(
       new Promise((resolve) => {
         resolveBuild = resolve;
       }),
     );
 
-    const view = render(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
-    const initialLoaderMark = screen.getByTestId("screen-loader-mark");
+    render(<HeroBuildScreen heroId="bastet" initialAdminSession={null} />);
 
     expect(
       screen.getByRole("progressbar", { name: "Загружаем билд" }),
@@ -225,16 +202,7 @@ describe("HeroBuildScreen", () => {
       });
     });
 
-    expect(
-      screen.getByRole("progressbar", { name: "Загружаем билд" }),
-    ).toBeTruthy();
-    expect(screen.getByTestId("screen-loader-mark")).toBe(initialLoaderMark);
-    expect(screen.queryByText("Axe of Pangu")).toBeNull();
-
-    mockUseCriticalImagePreload.mockReturnValue(true);
-    view.rerender(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
 
     expect(screen.getByText("Axe of Pangu")).toBeTruthy();
   });
