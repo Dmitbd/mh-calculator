@@ -288,6 +288,35 @@ describe("HeroSelectScreen", () => {
     expect(screen.queryByText("Морана")).toBeNull();
   });
 
+  test("a failed retry keeps pending storage and never replays an older bundled preview", async () => {
+    let finishLocal!: (source: ReturnType<typeof remoteSnapshot>) => void;
+    mockLoadHeroBuildSnapshotFallback.mockImplementation((publish) => {
+      publish(remoteSnapshot(["bastet"]));
+      return new Promise((resolve) => { finishLocal = resolve; });
+    });
+    mockGetSupabaseClient.mockReturnValue({});
+    mockLoadDataBootstrap.mockResolvedValue({
+      source: "fallback",
+      manifest: null,
+      reason: "network",
+    });
+    render(<HeroSelectScreen />);
+    const retry = await screen.findByText("Повторить");
+    expect(screen.getByText("Бастет")).toBeTruthy();
+
+    await act(async () => { fireEvent.press(retry); });
+    expect(mockLoadDataBootstrap).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Повторить")).toBeTruthy();
+    await act(async () => finishLocal(remoteSnapshot(["morana"])));
+    expect(screen.getByText("Морана")).toBeTruthy();
+    expect(screen.queryByText("Бастет")).toBeNull();
+
+    await act(async () => { fireEvent.press(screen.getByText("Повторить")); });
+    expect(mockLoadHeroBuildSnapshotFallback).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Морана")).toBeTruthy();
+    expect(screen.queryByText("Бастет")).toBeNull();
+  });
+
   test("off bypasses all requests and shows the complete bundled snapshot and a brief alert", async () => {
     jest.useFakeTimers();
     jest.spyOn(require("@/shared/lib/supabaseConfig"), "isServerEnabled").mockReturnValue(false);

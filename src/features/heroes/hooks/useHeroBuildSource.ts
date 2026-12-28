@@ -41,6 +41,8 @@ export function useHeroBuildSource<T>(
   );
   const [notice, setNotice] = useState<keyof typeof notices | null>(null);
   const cancel = useRef<(() => void) | null>(null);
+  const localRead = useRef<Promise<Snapshot> | null>(null);
+  const visibleLocal = useRef<Snapshot | null>(null);
 
   useEffect(() => {
     if (!notice || notice === "pending") return;
@@ -61,18 +63,20 @@ export function useHeroBuildSource<T>(
     };
 
     function showLocal() {
-      if (localStarted || force) return;
+      if (localStarted) return;
       localStarted = true;
       // Show the validated bundled snapshot even if storage is unresponsive.
       // Only a newer local generation can replace it before remote acceptance.
-      let displayed: Snapshot | undefined;
       function publish(snapshot: Snapshot) {
-        if (!active || acceptedRemote || displayed?.snapshot === snapshot.snapshot) return;
-        displayed = snapshot;
+        if (!active || acceptedRemote || visibleLocal.current?.snapshot === snapshot.snapshot) return;
+        visibleLocal.current = snapshot;
         const data = select(snapshot);
         setSelection((state) => showLocalResource(state, "heroBuilds", data));
       }
-      void loadHeroBuildSnapshotFallback(publish).then(publish).catch(() => {
+      // The storage read belongs to the mounted screen. A retry takes over its
+      // result without replaying the bundled preview or restarting storage.
+      localRead.current ??= loadHeroBuildSnapshotFallback(publish);
+      void localRead.current.then(publish).catch(() => {
         // Keep the accepted data or the built-in catalog if storage fails.
       });
     }
@@ -100,6 +104,7 @@ export function useHeroBuildSource<T>(
     if (force) {
       setNotice("pending");
       setSelection((state) => beginResource(beginBootstrap(state), "heroBuilds"));
+      showLocal();
     } else {
       timer = setTimeout(() => {
         pending = true;
