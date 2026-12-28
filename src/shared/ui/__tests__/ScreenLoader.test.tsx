@@ -51,7 +51,7 @@ describe("ScreenLoader", () => {
   it("uses browser-managed motion without a JavaScript animation loop on web", () => {
     const original = Platform.OS;
     const loop = jest.spyOn(Animated, "loop");
-    const motionLookup = jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled");
+    const motionLookup = jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockClear();
     try {
       Object.defineProperty(Platform, "OS", { value: "web" });
       render(<ScreenLoader label="Загрузка" />);
