@@ -1,3 +1,9 @@
+// The browser suite exercises Metro's chunk request. Keep the actual editor
+// and its asynchronous boundary here without loading a chunk in Jest's VM.
+jest.mock("../screens/loadBuilderEditor", () => ({
+  loadBuilderEditor: async () => jest.requireActual("../screens/DivinityBranchBuilderScreen"),
+}));
+
 jest.mock("@/shared/ui/useImageLoadingTransition", () => ({
   useImageLoadingTransition: () => ({
     handleError: jest.fn(),
@@ -11,10 +17,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { HeroBuildSetRepositoryError, type HeroBuildSetRecord, type HeroBuildSetStatusIds } from "@/features/builds";
 import type { HeroBuildSet } from "@/features/builds";
-import { BuilderEntryScreen } from "../screens/BuilderEntryScreen";
 
 import {
   ADMIN_SESSION,
+  BuilderEntryScreen,
   createDeferred,
   DivinityBranchBuilderScreen,
   getBuildSetRecord,
@@ -51,6 +57,7 @@ describe("DivinityBranchBuilderScreen: auth-load", () => {
     expect(mockGetCurrentAdminSession).toHaveBeenCalledTimes(1);
     expect(mockLoadPublishedHeroBuildSet).not.toHaveBeenCalled();
   });
+
   it("gates the first authenticated hero catalog render behind loading", () => {
     mockGetSupabaseClient.mockReturnValue({ from: jest.fn() });
     mockFetchHeroBuildSetStatusIds.mockReturnValue(

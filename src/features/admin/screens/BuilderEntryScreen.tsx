@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { waitForBuilderRead } from "../api/waitForBuilderRead";
 import { BuilderAccessLoader } from "../components/BuilderAccessLoader";
 import type { DivinityBranchBuilderScreenProps } from "./DivinityBranchBuilderScreen";
+import { loadBuilderEditor } from "./loadBuilderEditor";
 
-type EditorModule = typeof import("./DivinityBranchBuilderScreen");
+type EditorModule = Awaited<ReturnType<typeof loadBuilderEditor>>;
 
 /** Leave editor-only code out of the public web entry and static HTML. */
 export function BuilderEntryScreen(props: DivinityBranchBuilderScreenProps) {
@@ -12,7 +13,7 @@ export function BuilderEntryScreen(props: DivinityBranchBuilderScreenProps) {
 
   useEffect(() => {
     let active = true;
-    void waitForBuilderRead(import("./DivinityBranchBuilderScreen"), 15_000).then(
+    void waitForBuilderRead(loadBuilderEditor(), 15_000).then(
       (module) => { if (active) setEditor(module); },
       () => { if (active) setEditor("failed"); },
     );
