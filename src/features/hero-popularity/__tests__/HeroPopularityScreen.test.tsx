@@ -8,11 +8,12 @@ jest.mock("react-native/Libraries/Components/View/View", () => {
 
 jest.mock("expo-router", () => ({ router: { canGoBack: () => false, replace: jest.fn() } }));
 
-jest.mock("../screens/loadPopularityContent", () => ({
-  loadPopularityContent: jest.fn(async () =>
-    jest.requireActual("../components/PopularityContent").PopularityContent
-  ),
-}));
+jest.mock("../screens/loadPopularityContent", () => {
+  // Loading and compiling the local data fixture belongs to suite setup. The
+  // screen still receives its component asynchronously and can retry a rejection.
+  const { PopularityContent } = jest.requireActual("../components/PopularityContent");
+  return { loadPopularityContent: jest.fn(async () => PopularityContent) };
+});
 
 import { act, fireEvent, render, screen, within, type RenderOptions } from "@testing-library/react-native";
 import { Dimensions, Platform } from "react-native";
@@ -208,8 +209,10 @@ test("shows role filters only for heroes and ranks within the selected role", as
   expect(card("susanoo")).toBeTruthy();
 });
 
-test("renders and removes additional lineups in response to the browser viewport", async () => {
+test("keeps an expanded phone chapter while unmounting inactive windows on scroll", async () => {
   const platform = jest.replaceProperty(Platform, "OS", "web");
+  const window = Dimensions.get("window");
+  Dimensions.set({ window: { ...window, width: 390 }, screen: Dimensions.get("screen") });
   const original = Object.getOwnPropertyDescriptor(globalThis, "IntersectionObserver");
   const observers: Array<(entries: Array<{ isIntersecting: boolean }>) => void> = [];
   class ViewportObserver {
@@ -227,6 +230,14 @@ test("renders and removes additional lineups in response to the browser viewport
   }) });
   try {
     await screen.findByText("Популярность по проходкам");
+    expect(screen.queryByTestId("popularity-item-oberon")).toBeNull();
+    act(() => observers[1]([{ isIntersecting: true }]));
+    openDetails("oberon");
+    fireEvent.press(screen.getByRole("button", { name: "Глава 39" }));
+    act(() => observers[1]([{ isIntersecting: false }]));
+    expect(screen.getByTestId("popularity-chapter-39")).toBeTruthy();
+
+    observers.length = 0;
     fireEvent.press(screen.getByRole("button", { name: "Построения" }));
     const ranking = within(screen.getByTestId("popularity-ranking"));
     expect(ranking.queryByText("25", { exact: true })).toBeNull();
@@ -237,6 +248,7 @@ test("renders and removes additional lineups in response to the browser viewport
   } finally {
     mounted.unmount();
     platform.restore();
+    Dimensions.set({ window, screen: Dimensions.get("screen") });
     if (original) Object.defineProperty(globalThis, "IntersectionObserver", original);
     else Reflect.deleteProperty(globalThis, "IntersectionObserver");
   }
