@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react-native";
-import { AccessibilityInfo, Animated, StyleSheet } from "react-native";
+import { AccessibilityInfo, Animated, Platform, StyleSheet } from "react-native";
 
 import { ScreenLoader } from "../ScreenLoader";
 
@@ -46,6 +46,21 @@ describe("ScreenLoader", () => {
     expect(screen.getByTestId("screen-loader-bolt").props.children).toBe("⚡");
     expect(screen.getByTestId("screen-loader-pulse-ring")).toBeTruthy();
     expect(screen.getAllByTestId("screen-loader-spark")).toHaveLength(2);
+  });
+
+  it("uses browser-managed motion without a JavaScript animation loop on web", () => {
+    const original = Platform.OS;
+    const loop = jest.spyOn(Animated, "loop");
+    const motionLookup = jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled");
+    try {
+      Object.defineProperty(Platform, "OS", { value: "web" });
+      render(<ScreenLoader label="Загрузка" />);
+      expect(screen.getByRole("progressbar", { name: "Загрузка" })).toBeTruthy();
+      expect(loop).not.toHaveBeenCalled();
+      expect(motionLookup).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(Platform, "OS", { value: original });
+    }
   });
 
   it("keeps the themed mark static when reduced motion is enabled", async () => {

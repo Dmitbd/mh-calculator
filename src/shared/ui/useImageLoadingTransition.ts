@@ -98,7 +98,7 @@ export function useImageLoadingTransition(
   useEffect(() => {
     clearShowTimer();
     clearFinishTimer();
-    setState(createInitialState(uri));
+    setState((current) => current.uri === uri ? current : createInitialState(uri));
 
     if (uri) {
       showTimer.current = setTimeout(() => {

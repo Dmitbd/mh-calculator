@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   Animated,
   type DimensionValue,
@@ -14,6 +14,7 @@ import {
 import { resolveAssetUri } from "@/shared/lib/resolveAssetUri";
 
 import { PixelIconLoader } from "./PixelIconLoader";
+import { useNearViewport } from "./useNearViewport";
 import {
   ICON_LOADER_FINISH_MS,
   useImageLoadingTransition,
@@ -67,7 +68,29 @@ function getDecorativeImageAccessibilityProps() {
  * Stable boundary for URL images. The final box exists before fetch/decode and
  * remains unchanged when loading fails.
  */
-export function AppImage({
+export const AppImage = memo(function AppImage(props: AppImageProps) {
+  if (Platform.OS === "web" && props.source) {
+    return <DeferredImage key={props.source} {...props} />;
+  }
+  return <ImageContent {...props} />;
+});
+
+function DeferredImage(props: AppImageProps) {
+  const { ref, ready } = useNearViewport();
+  if (ready) return <ImageContent {...props} />;
+
+  const { accessible = true, accessibilityLabel, borderRadius, height, testID, width } = props;
+  return (
+    <View
+      {...getAccessibilityProps(accessible, accessibilityLabel)}
+      ref={ref}
+      style={[styles.container, { borderRadius, height, width }]}
+      testID={testID}
+    />
+  );
+}
+
+function ImageContent({
   loadingMode = "animated",
   ...props
 }: AppImageProps) {
@@ -148,7 +171,7 @@ function AnimatedAppImage({
         duration: ICON_LOADER_FINISH_MS,
         easing: Easing.out(Easing.cubic),
         toValue: 1,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== "web",
       });
       revealAnimation.current.start();
     } else if (phase === "loaded") {
@@ -175,7 +198,9 @@ function AnimatedAppImage({
   };
 
   const geometry = { borderRadius, height, width };
-  const hasMeasuredSize = measuredSize.height > 0 && measuredSize.width > 0;
+  const fixedSize = typeof width === "number" && typeof height === "number";
+  const size = fixedSize ? { width, height } : measuredSize;
+  const hasMeasuredSize = size.height > 0 && size.width > 0;
   const isRevealing = phase === "finishing-loaded" && !prefersReducedMotion;
   const isVisible = phase === "loaded" || isRevealing;
   const showsPlainFallback = phase === "missing" || phase === "pending";
@@ -188,7 +213,7 @@ function AnimatedAppImage({
   return (
     <View
       {...getAccessibilityProps(accessible, accessibilityLabel)}
-      onLayout={handleLayout}
+      onLayout={fixedSize ? undefined : handleLayout}
       style={[styles.container, geometry]}
       testID={testID}
     >
@@ -216,11 +241,11 @@ function AnimatedAppImage({
         >
           <PixelIconLoader
             borderRadius={borderRadius}
-            height={measuredSize.height}
+            height={size.height}
             phase={phase}
             prefersReducedMotion={prefersReducedMotion}
             testID={testID}
-            width={measuredSize.width}
+            width={size.width}
           />
         </View>
       ) : null}

@@ -31,7 +31,6 @@ import {
 
 import { ScreenHeader, SCREEN_HEADER_HEIGHT } from "@/shared/ui/ScreenHeader";
 import { ScreenLoader } from "@/shared/ui/ScreenLoader";
-import { useCriticalImagePreload } from "@/shared/lib/imagePreload";
 import { StatusToast } from "@/shared/ui/StatusToast";
 import { useHeroBuildSource } from "../hooks/useHeroBuildSource";
 
@@ -43,7 +42,6 @@ import { HeroBuildWeaponAwakeningSection } from "../components/hero-build/HeroBu
 import { resolveHeroBuildTabs } from "../model/heroBuildLoading";
 import { getHeroBuildTabViewModel } from "../model/heroBuildTabs";
 import { mapBuildToView } from "../utils/mapBuildToView";
-import { getHeroMetadataImageSources } from "../utils/heroCriticalImages";
 
 const SCREEN_PADDING = 20;
 type HeroBuildScreenProps = {
@@ -65,14 +63,6 @@ function HeroBuildContent({
   const router = useRouter();
 
   const hero = getHeroById(heroId);
-  const criticalImageSources = useMemo(
-    () => (hero ? getHeroMetadataImageSources(hero) : []),
-    [hero],
-  );
-  const criticalImagesReady = useCriticalImagePreload(criticalImageSources, {
-    enabled: Boolean(hero),
-    readinessKey: heroId,
-  });
   const selectBuild = useCallback(
     (source: Parameters<typeof getBuildSetFromSnapshot>[0]) =>
       getBuildSetFromSnapshot(source, heroId),
@@ -185,7 +175,6 @@ function HeroBuildContent({
     paddingTop: SCREEN_HEADER_HEIGHT + top + 10,
     paddingBottom: SCREEN_PADDING + bottom,
   };
-  const isInitialContentLoading = isBuildLoading || !criticalImagesReady;
 
   if (!hero) {
     return (
@@ -204,7 +193,7 @@ function HeroBuildContent({
       <ScrollView
         contentContainerStyle={[styles.container, contentPadding]}
       >
-        {isInitialContentLoading ? (
+        {isBuildLoading ? (
           <ScreenLoader label="Загружаем билд" />
         ) : (
           <>
