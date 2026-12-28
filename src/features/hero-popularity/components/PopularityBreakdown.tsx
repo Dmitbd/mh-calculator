@@ -15,6 +15,7 @@ const stageGap = 4;
 const formatCount = (value: number) => counts.format(value).replace(/\s/g, " ");
 
 type Chapter = ReturnType<typeof getCampaignChapters>[number];
+type PhoneChapter = { value: number | undefined; choose: (chapter: number) => void };
 const sideNames = { left: "Слева", right: "Справа" } as const;
 type Side = keyof typeof sideNames;
 const comparisonSides: Side[] = ["left", "right"];
@@ -64,17 +65,25 @@ function ChapterCard({ item, side }: {
   );
 }
 
-function CampaignChapters({ chapters, layout, withMember }: { chapters: Chapter[]; layout: RankingLayout; withMember: string }) {
+function CampaignChapters({ chapters, layout, withMember, phoneChapter }: {
+  chapters: Chapter[];
+  layout: RankingLayout;
+  withMember: string;
+  phoneChapter?: PhoneChapter;
+}) {
   const [selection, setSelection] = useState<{ left?: number; right?: number }>({});
   const [target, setTarget] = useState<Side>("left");
-  const chapter = chapters.find((item) => item.chapter === selection.left) ?? chapters[0];
+  const selected = phoneChapter ? phoneChapter.value : selection.left;
+  const chapter = chapters.find((item) => item.chapter === selected) ?? chapters[0];
   const comparison = chapters.find((item) => item.chapter === selection.right && item !== chapter)
     ?? chapters.find((item) => item !== chapter);
   if (!chapter) return null;
   const rightChapter = layout === "desktop" ? comparison : undefined;
 
   function chooseChapter(next: number) {
-    if (target === "right" && rightChapter) {
+    if (phoneChapter) {
+      phoneChapter.choose(next);
+    } else if (target === "right" && rightChapter) {
       setSelection({ left: next === chapter.chapter ? rightChapter.chapter : chapter.chapter, right: next });
     } else {
       setSelection({ left: next, right: next === comparison?.chapter ? chapter.chapter : comparison?.chapter });
@@ -129,12 +138,13 @@ function CampaignChapters({ chapters, layout, withMember }: { chapters: Chapter[
   );
 }
 
-export function PopularityBreakdown({ row, selection, mode, layout, roster }: {
+export function PopularityBreakdown({ row, selection, mode, layout, roster, phoneChapter }: {
   row: RankingRow;
   selection: Report[];
   mode: ModeFilter;
   layout: RankingLayout;
   roster?: React.ReactNode;
+  phoneChapter?: PhoneChapter;
 }) {
   const chapters = useMemo(() => mode === "campaign" ? getCampaignChapters(selection, row.heroes) : [], [mode, row.heroes, selection]);
   const modes = useMemo(() => mode === "other" ? getModeBreakdown(selection, row.heroes) : [], [mode, row.heroes, selection]);
@@ -142,7 +152,9 @@ export function PopularityBreakdown({ row, selection, mode, layout, roster }: {
   return (
     <View style={styles.detail} testID="popularity-detail">
       {roster}
-      {mode === "campaign" ? <CampaignChapters chapters={chapters} layout={layout} withMember={withMember} /> : (
+      {mode === "campaign" ? (
+        <CampaignChapters chapters={chapters} layout={layout} withMember={withMember} phoneChapter={phoneChapter} />
+      ) : (
         <View style={styles.chapterList}>
           <Text accessibilityRole="header" style={styles.heading}>По режимам</Text>
           <Text style={styles.caption}>Боёв с {withMember} / всего.</Text>
