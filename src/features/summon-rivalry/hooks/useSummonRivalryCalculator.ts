@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useCalculatorPersistence } from "@/shared/lib/useCalculatorPersistence";
+
 import { adjustSummonPurchase } from "../model/normalizeSummonRivalryInput";
 import type { SummonRivalryInput } from "../model/types";
 import {
@@ -20,15 +22,11 @@ export type SummonPurchaseKind =
   | "purchasedLimitedScrolls"
   | "purchasedFateCrystals";
 
-const STORAGE_ERROR_MESSAGE =
-  "Не удалось сохранить изменения. Калькулятор продолжает работать.";
-
 export function useSummonRivalryCalculator() {
   const [input, setInput] = useState(createEmptySummonRivalryInput);
   const inputRef = useRef(input);
-  const persistenceQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const [isLoaded, setIsLoaded] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
+  const { persist, storageError } = useCalculatorPersistence();
 
   useEffect(() => {
     let isMounted = true;
@@ -56,21 +54,6 @@ export function useSummonRivalryCalculator() {
       isMounted = false;
     };
   }, []);
-
-  const queuePersistence = (write: () => Promise<unknown>) => {
-    const queuedWrite = persistenceQueueRef.current.then(write);
-    persistenceQueueRef.current = queuedWrite.catch(() => undefined);
-    return queuedWrite;
-  };
-
-  const persist = async (write: () => Promise<unknown>) => {
-    try {
-      await queuePersistence(write);
-      setStorageError(null);
-    } catch {
-      setStorageError(STORAGE_ERROR_MESSAGE);
-    }
-  };
 
   const updateInput = async (updater: InputUpdater) => {
     const nextInput = normalizeSummonRivalryCalculatorInput(

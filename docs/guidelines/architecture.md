@@ -85,6 +85,7 @@ Production import boundaries are enforced by `npm run architecture:check`. An in
 - Shared diagnostics MUST remain a bounded string transport; feature-owned wrappers define event names and allowlisted attributes.
 - Shared UI MUST accept generic props and MUST NOT import feature-owned types unless those types have moved to a neutral owner.
 - Shared libraries SHOULD prefer framework-neutral helpers unless React Native behavior is the explicit responsibility.
+- The shared `useCalculatorPersistence` hook serializes independent per-screen writes and reports failure for Antiques, Summon and Weekly Rivalry. Each feature owns hydration, storage keys, input validation, reset payloads and calculations. Divinity recovery and talent selection use their own completion rules.
 - Shared infrastructure MAY expose a generic typed factory, but a feature-specific database type and configured adapter MUST stay with that feature owner.
 
 ## Asset Rules

@@ -2,11 +2,11 @@ import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CalculatorCheckbox } from "@/shared/ui/CalculatorCheckbox";
 import { InstructionButton } from "@/shared/ui/InstructionButton";
 import { ScreenHeader, SCREEN_HEADER_HEIGHT } from "@/shared/ui/ScreenHeader";
 
 import { AntiqueCashback } from "../components/AntiqueCashback";
-import { AntiqueCashbackToggle } from "../components/AntiqueCashbackToggle";
 import { AntiqueCoinAllocation } from "../components/AntiqueCoinAllocation";
 import { AntiqueOwnedCards } from "../components/AntiqueOwnedCards";
 import { AntiqueRewardTrack } from "../components/AntiqueRewardTrack";
@@ -89,7 +89,7 @@ export default function AntiqueScreen() {
               void setOwnedTombMaps(value);
             }}
           />
-          <AntiqueCashbackToggle
+          <CalculatorCheckbox label="Учитывать кешбэк"
             checked={input.includeCashback}
             onChange={(checked) => {
               void setIncludeCashback(checked);

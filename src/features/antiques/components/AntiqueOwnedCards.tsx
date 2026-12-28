@@ -2,6 +2,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { antiqueResourceCatalog } from "@/features/game-data/antiques";
 
+import { calculatorColors, calculatorStyles } from "@/shared/ui/calculatorStyles";
 import { AntiqueResourceIcon } from "./AntiqueResourceIcon";
 
 type AntiqueOwnedCardsProps = {
@@ -27,7 +28,7 @@ function OwnedCardField({
   onChangeText,
 }: OwnedCardFieldProps) {
   return (
-    <View style={styles.field}>
+    <View style={calculatorStyles.field}>
       <View style={styles.fieldHeader}>
         <AntiqueResourceIcon resource={resource} size={38} />
         <Text style={styles.fieldLabel}>{resource.label}</Text>
@@ -37,7 +38,7 @@ function OwnedCardField({
         keyboardType="number-pad"
         onChangeText={onChangeText}
         selectTextOnFocus
-        style={styles.input}
+        style={calculatorStyles.input}
         value={String(value)}
       />
     </View>
@@ -51,12 +52,12 @@ export function AntiqueOwnedCards({
   onChangeOwnedTombMaps,
 }: AntiqueOwnedCardsProps) {
   return (
-    <View style={styles.card}>
-      <Text style={styles.title}>Мои карты</Text>
-      <Text style={styles.description}>
+    <View style={calculatorStyles.card}>
+      <Text style={calculatorStyles.title}>Мои карты</Text>
+      <Text style={calculatorStyles.description}>
         Добавьте карты, которые уже есть в инвентаре.
       </Text>
-      <View style={styles.fields}>
+      <View style={calculatorStyles.fields}>
         <OwnedCardField
           accessibilityLabel="Количество своих карт гробницы"
           resource={antiqueResourceCatalog.tombMap}
@@ -75,38 +76,6 @@ export function AntiqueOwnedCards({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    width: "100%",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "#734227",
-    backgroundColor: "#2a160e",
-    padding: 20,
-    gap: 10,
-  },
-  title: {
-    color: "#fff3d1",
-    fontSize: 22,
-    fontWeight: "800",
-  },
-  description: {
-    color: "#bea17b",
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  fields: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-  },
-  field: {
-    minWidth: 135,
-    flex: 1,
-    borderRadius: 16,
-    backgroundColor: "#3b2114",
-    padding: 12,
-    gap: 10,
-  },
   fieldHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -115,20 +84,8 @@ const styles = StyleSheet.create({
   fieldLabel: {
     minWidth: 0,
     flexShrink: 1,
-    color: "#f4ddb0",
+    color: calculatorColors.label,
     fontSize: 14,
     fontWeight: "700",
-  },
-  input: {
-    width: "100%",
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#75462a",
-    backgroundColor: "#20120d",
-    color: "#fff8e7",
-    fontSize: 18,
-    fontWeight: "700",
-    paddingHorizontal: 12,
   },
 });

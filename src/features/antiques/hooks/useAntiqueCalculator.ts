@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useCalculatorPersistence } from "@/shared/lib/useCalculatorPersistence";
+
 import {
   convertToTempleMap,
   convertToTombMaps,
@@ -18,15 +20,11 @@ type InputUpdater = (
   current: AntiqueCalculatorInput,
 ) => Partial<AntiqueRivalryInput>;
 
-const STORAGE_ERROR_MESSAGE =
-  "Не удалось сохранить изменения. Калькулятор продолжает работать.";
-
 export function useAntiqueCalculator() {
   const [input, setInput] = useState(createEmptyAntiqueCalculatorInput);
   const inputRef = useRef(input);
-  const persistenceQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const [isLoaded, setIsLoaded] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
+  const { persist, storageError } = useCalculatorPersistence();
 
   useEffect(() => {
     let isMounted = true;
@@ -60,22 +58,6 @@ export function useAntiqueCalculator() {
       isMounted = false;
     };
   }, []);
-
-  const queuePersistence = (write: () => Promise<unknown>) => {
-    const queuedWrite = persistenceQueueRef.current.then(write);
-    persistenceQueueRef.current = queuedWrite.catch(() => undefined);
-
-    return queuedWrite;
-  };
-
-  const persist = async (write: () => Promise<unknown>) => {
-    try {
-      await queuePersistence(write);
-      setStorageError(null);
-    } catch {
-      setStorageError(STORAGE_ERROR_MESSAGE);
-    }
-  };
 
   const updateInput = async (updater: InputUpdater) => {
     const nextInput = normalizeAntiqueCalculatorInput(updater(inputRef.current));

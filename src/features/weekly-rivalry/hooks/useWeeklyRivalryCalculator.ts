@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useCalculatorPersistence } from "@/shared/lib/useCalculatorPersistence";
+
 import type { WeeklyRivalryEventConfig } from "@/features/game-data/weekly-rivalry";
 
 import { calculateWeeklyRivalryEventProgress } from "../model/calculateWeeklyRivalryEventProgress";
@@ -16,15 +18,11 @@ type InputUpdater = (
   current: NormalizedWeeklyRivalryInput,
 ) => unknown;
 
-const STORAGE_ERROR_MESSAGE =
-  "Не удалось сохранить изменения. Калькулятор продолжает работать.";
-
 export function useWeeklyRivalryCalculator(config: WeeklyRivalryEventConfig) {
   const [input, setInput] = useState(createEmptyWeeklyRivalryInput);
   const inputRef = useRef(input);
-  const persistenceQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const [isLoaded, setIsLoaded] = useState(false);
-  const [storageError, setStorageError] = useState<string | null>(null);
+  const { persist, storageError } = useCalculatorPersistence();
 
   useEffect(() => {
     let isMounted = true;
@@ -45,21 +43,6 @@ export function useWeeklyRivalryCalculator(config: WeeklyRivalryEventConfig) {
       isMounted = false;
     };
   }, [config.id]);
-
-  const queuePersistence = (write: () => Promise<unknown>) => {
-    const queuedWrite = persistenceQueueRef.current.then(write);
-    persistenceQueueRef.current = queuedWrite.catch(() => undefined);
-    return queuedWrite;
-  };
-
-  const persist = async (write: () => Promise<unknown>) => {
-    try {
-      await queuePersistence(write);
-      setStorageError(null);
-    } catch {
-      setStorageError(STORAGE_ERROR_MESSAGE);
-    }
-  };
 
   const updateInput = async (updater: InputUpdater) => {
     const nextInput = normalizeWeeklyRivalryInput(updater(inputRef.current));
