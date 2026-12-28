@@ -385,6 +385,8 @@ type DivinityBranchBuilderExport = DivinityBranchBuildExport & {
 
 ## Authentication And Backend Boundary
 
+При `EXPO_PUBLIC_SERVER_ENABLED=false` общий адаптер Supabase возвращает `null` до создания клиента. Билдер не восстанавливает серверную сессию и не отправляет запросов входа, чтения или записи. Действия, требующие клиента, сообщают об отсутствии конфигурации. Публичный локальный снимок не предоставляет административного доступа и не заменяет серверные черновики.
+
 Административная сессия признаётся только для Supabase-пользователя, у которого `app_metadata.role === "admin"`. Стабильный контракт сессии содержит `id`, `email` и литеральную роль `admin`. Обычная authenticated-сессия не открывает билдер и не даёт доступ к server draft/published данным. Если password login успешен, но admin claim отсутствует, клиент через публичный `signOut({ scope: "local" })` пытается удалить созданную локальную сессию и независимо от результата показывает `Недостаточно прав администратора.`; восстановленная non-admin сессия считается отсутствующей административной сессией. `auth-js` не предоставляет публичного force-clear API: при ошибке local sign-out клиент всё равно не создаёт `AdminSession`, а RLS не допускает non-admin JWT к защищённым данным.
 
 Контракт административной сессии принадлежит нейтральной feature `auth` и доступен admin/viewer только через `@/features/auth`; он не зависит от admin UI, hero screens или игровых каталогов. Отказ non-admin дополнительно фиксируется auth-owned wrapper только bounded событием `MH_DIAGNOSTIC { area: "admin-auth", event: "access-denied" }`. Email, JWT, password, raw auth error и backend response в diagnostic не передаются.

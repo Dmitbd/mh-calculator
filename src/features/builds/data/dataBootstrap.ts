@@ -4,7 +4,7 @@ import {
 } from "@/shared/lib/supabaseConfig";
 
 export const DATA_BOOTSTRAP_SCHEMA_VERSION = 1 as const;
-export const DATA_BOOTSTRAP_TIMEOUT_MS = 8_000;
+export const DATA_BOOTSTRAP_TIMEOUT_MS = 5_000;
 
 const MAX_BODY_LENGTH = 32 * 1024;
 const MAX_CONTENT_VERSION_LENGTH = 128;

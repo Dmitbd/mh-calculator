@@ -14,7 +14,14 @@ test("falls through a hung default storage enumeration to bundled data", async (
     new Promise(() => undefined),
   );
 
-  const fallback = loadHeroBuildSnapshotFallback();
+  const preview = jest.fn();
+  const fallback = loadHeroBuildSnapshotFallback(preview);
+  expect(preview).toHaveBeenCalledWith(expect.objectContaining({
+    source: "bundled",
+    snapshot: expect.objectContaining({
+      heroBuilds: expect.arrayContaining([expect.objectContaining({ heroId: "pandora" })]),
+    }),
+  }));
   await jest.advanceTimersByTimeAsync(HERO_BUILD_SNAPSHOT_STORAGE_TIMEOUT_MS);
 
   await expect(fallback).resolves.toMatchObject({

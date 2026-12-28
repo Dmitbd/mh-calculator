@@ -6,6 +6,7 @@ import {
   createSourceSelectionState,
   rejectBootstrap,
   rejectResource,
+  showLocalResource,
 } from "../model/sourceSelection";
 
 const manifest = {
@@ -19,6 +20,23 @@ const manifest = {
 };
 
 describe("source selection state machine", () => {
+  test("does not resurrect a removed build after a pending or failed refresh", () => {
+    const state = createSourceSelectionState<{ heroBuilds: string | null }>({
+      heroBuilds: "old",
+    });
+    const preview = showLocalResource(state, "heroBuilds", null);
+    expect(preview.resources.heroBuilds).toEqual({
+      data: null, error: null, isRefreshing: true, source: "fallback",
+    });
+    const retry = beginResource(preview, "heroBuilds");
+    const failed = rejectResource(retry, "heroBuilds", "network");
+    expect(failed.resources.heroBuilds).toEqual({
+      data: null, error: "network", isRefreshing: false, source: "fallback",
+    });
+    const accepted = acceptResource(retry, "heroBuilds", null);
+    expect(showLocalResource(accepted, "heroBuilds", "old")).toBe(accepted);
+  });
+
   test("moves checking bootstrap to remote with a compatible manifest", () => {
     const state = createSourceSelectionState({ heroBuilds: ["bundled"] });
 

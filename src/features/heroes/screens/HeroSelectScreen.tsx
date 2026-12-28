@@ -1,15 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import {
-  isHeroBuildSnapshotRemoteTimeoutError,
-  getHeroBuildSupabaseClient,
-  loadDataBootstrap,
-  loadAndCacheRemoteHeroBuildSnapshot,
-  loadHeroBuildSnapshotFallback,
-} from "@/features/builds";
+import type { loadHeroBuildSnapshotFallback } from "@/features/builds";
+import { useHeroBuildSource } from "../hooks/useHeroBuildSource";
+import { StatusToast } from "@/shared/ui/StatusToast";
 import { heroes, heroesWithBuilds } from "@/features/game-data/heroes";
 import { HeroListCard } from "@/features/heroes/components/HeroListCard";
 import { HeroListFiltersPanel } from "@/features/heroes/components/HeroListFiltersPanel";
@@ -23,219 +19,29 @@ import { getHeroCatalogCriticalImageSources } from "@/features/heroes/utils/hero
 import { useCriticalImagePreload } from "@/shared/lib/imagePreload";
 import { ScreenHeader, SCREEN_HEADER_HEIGHT } from "@/shared/ui/ScreenHeader";
 import { ScreenLoader } from "@/shared/ui/ScreenLoader";
-import {
-  acceptBootstrap,
-  acceptResource,
-  beginBootstrap,
-  beginResource,
-  createSourceSelectionState,
-  rejectBootstrap,
-  rejectResource,
-  type SourceSelectionState,
-} from "../model/sourceSelection";
-import { reportHeroBuildFallbackSelected } from "../model/heroBuildDiagnostics";
 
 const SCREEN_PADDING = 24;
-type HeroCatalogState = {
-  error: string | null;
-  selection: SourceSelectionState<{ heroBuilds: string[] }>;
-};
+const localHeroIds = heroesWithBuilds.map(({ id }) => id);
 
-export function createInitialHeroCatalogState(): HeroCatalogState {
-  const selection = createSourceSelectionState({
-    heroBuilds: heroesWithBuilds.map((hero) => hero.id),
-  });
-  return { error: null, selection };
+function selectHeroIds(snapshot: Awaited<ReturnType<typeof loadHeroBuildSnapshotFallback>>) {
+  return snapshot.snapshot.heroBuilds.map(({ heroId }) => heroId);
 }
 
 /** Экран выбора героя — фильтруемый список героев с готовыми билдами */
 export function HeroSelectScreen() {
   const { top, bottom } = useSafeAreaInsets();
   const [filters, setFilters] = useState(EMPTY_HERO_LIST_FILTERS);
-  const [client, setClient] = useState<ReturnType<typeof getHeroBuildSupabaseClient> | undefined>(
-    undefined,
+  const { resource: heroBuildsSource, notice, retry } = useHeroBuildSource(
+    localHeroIds,
+    selectHeroIds,
   );
-  const isMounted = useRef(true);
-  const requestId = useRef(0);
-  const [catalogState, setCatalogState] = useState<HeroCatalogState>(
-    createInitialHeroCatalogState,
-  );
-
-  useEffect(() => {
-    setClient(getHeroBuildSupabaseClient());
-  }, []);
-
-  const loadRemoteHeroIds = useCallback(
-    async (preserveContent: boolean) => {
-      if (!client || !isMounted.current) {
-        return;
-      }
-
-      const currentRequestId = requestId.current + 1;
-      requestId.current = currentRequestId;
-
-      if (preserveContent) {
-        setCatalogState((current) => ({
-          ...current,
-          error: null,
-          selection: beginResource(
-            beginBootstrap(current.selection),
-            "heroBuilds",
-          ),
-        }));
-      }
-
-      try {
-        const bootstrap = await loadDataBootstrap(
-          preserveContent ? { force: true } : {},
-        );
-
-        if (!isMounted.current || currentRequestId !== requestId.current) {
-          return;
-        }
-
-        if (bootstrap.source === "fallback") {
-          reportHeroBuildFallbackSelected({
-            reason: bootstrap.reason,
-            route: "/heroes",
-          });
-          const fallback = await loadHeroBuildSnapshotFallback();
-          const fallbackIds = fallback.snapshot.heroBuilds.map(({ heroId }) => heroId);
-          setCatalogState((current) => {
-            const wasChecking =
-              current.selection.resources.heroBuilds.source === "checking";
-            const bootstrapFallback = rejectBootstrap(
-              current.selection,
-              bootstrap.reason,
-            );
-            const rejectedResource = rejectResource(
-              bootstrapFallback,
-              "heroBuilds",
-              bootstrap.reason,
-            );
-            return {
-              error: wasChecking
-                ? "Показаны локальные билды."
-                : "Не удалось обновить список билдов.",
-              selection: {
-                ...rejectedResource,
-                resources: {
-                  ...rejectedResource.resources,
-                  heroBuilds: {
-                    ...rejectedResource.resources.heroBuilds,
-                    data: wasChecking
-                      ? fallbackIds
-                      : rejectedResource.resources.heroBuilds.data,
-                  },
-                },
-              },
-            };
-          });
-          return;
-        }
-
-        setCatalogState((current) => ({
-          ...current,
-          selection: beginResource(
-            acceptBootstrap(current.selection, bootstrap.manifest),
-            "heroBuilds",
-          ),
-        }));
-
-        const fullRemote = await loadAndCacheRemoteHeroBuildSnapshot(
-          bootstrap.manifest,
-        );
-        const acceptedHeroIds = fullRemote.snapshot.heroBuilds.map(
-          ({ heroId }) => heroId,
-        );
-        if (!isMounted.current || currentRequestId !== requestId.current) {
-          return;
-        }
-
-        setCatalogState((current) => ({
-          error: null,
-          selection: acceptResource(
-            current.selection,
-            "heroBuilds",
-            acceptedHeroIds,
-          ),
-        }));
-      } catch (error) {
-        if (!isMounted.current || currentRequestId !== requestId.current) {
-          return;
-        }
-
-        const fallback = await loadHeroBuildSnapshotFallback();
-        const fallbackIds = fallback.snapshot.heroBuilds.map(({ heroId }) => heroId);
-        setCatalogState((current) => {
-          const wasChecking =
-            current.selection.resources.heroBuilds.source === "checking";
-          const reason = isHeroBuildSnapshotRemoteTimeoutError(error)
-            ? ("timeout" as const)
-            : ("network" as const);
-          reportHeroBuildFallbackSelected({
-            reason,
-            route: "/heroes",
-          });
-          const rejectedResource = rejectResource(
-            current.selection,
-            "heroBuilds",
-            reason,
-          );
-          return {
-            error: wasChecking
-              ? "Показаны локальные билды."
-              : "Не удалось обновить список билдов.",
-            selection: {
-              ...rejectedResource,
-              resources: {
-                ...rejectedResource.resources,
-                heroBuilds: {
-                  ...rejectedResource.resources.heroBuilds,
-                  data: wasChecking
-                    ? fallbackIds
-                    : rejectedResource.resources.heroBuilds.data,
-                },
-              },
-            },
-          };
-        });
-      }
-    },
-    [client],
-  );
-
-  useEffect(() => {
-    isMounted.current = true;
-    if (client === null) {
-      reportHeroBuildFallbackSelected({
-        reason: "not-configured",
-        route: "/heroes",
-      });
-      setCatalogState((current) => ({
-        error: null,
-        selection: rejectResource(
-          rejectBootstrap(current.selection, "not-configured"),
-          "heroBuilds",
-          "not-configured",
-        ),
-      }));
-    }
-    if (client) void loadRemoteHeroIds(false);
-
-    return () => {
-      isMounted.current = false;
-      requestId.current += 1;
-    };
-  }, [client, loadRemoteHeroIds]);
 
   const zoneGroups = useMemo(() => {
-    const resource = catalogState.selection.resources.heroBuilds;
-    const buildReadyHeroIds = new Set(resource.data ?? []);
+    const buildReadyHeroIds = new Set(heroBuildsSource.data ?? []);
     const buildReadyHeroes = heroes.filter((hero) => buildReadyHeroIds.has(hero.id));
     const filtered = filterHeroes(buildReadyHeroes, filters);
     return groupHeroesByZone(filtered);
-  }, [catalogState.selection.resources.heroBuilds.data, filters]);
+  }, [heroBuildsSource.data, filters]);
   const criticalImageSources = useMemo(
     () =>
       getHeroCatalogCriticalImageSources(
@@ -244,7 +50,6 @@ export function HeroSelectScreen() {
     [zoneGroups],
   );
 
-  const heroBuildsSource = catalogState.selection.resources.heroBuilds;
   const criticalImagesReady = useCriticalImagePreload(criticalImageSources, {
     enabled: heroBuildsSource.source !== "checking",
     readinessKey: heroBuildsSource.source,
@@ -290,28 +95,14 @@ export function HeroSelectScreen() {
           />
         ) : null}
 
-        {!isInitialContentLoading &&
-        (catalogState.error || heroBuildsSource.isRefreshing) ? (
-          <View style={styles.sourceStatus}>
-            {catalogState.error ? (
-              <Text accessibilityLiveRegion="polite" style={styles.sourceStatusText}>
-                {catalogState.error}
-              </Text>
-            ) : null}
-            {heroBuildsSource.isRefreshing ? (
-              <ScreenLoader label="Обновляем список билдов" mode="inline" />
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void loadRemoteHeroIds(true);
-                }}
-                style={styles.retryButton}
-              >
-                <Text style={styles.retryText}>Повторить</Text>
-              </Pressable>
-            )}
-          </View>
+        {!isInitialContentLoading && retry ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={retry}
+            style={styles.retryButton}
+          >
+            <Text style={styles.retryText}>Повторить</Text>
+          </Pressable>
         ) : null}
 
         {isInitialContentLoading ? null : zoneGroups.length > 0 ? (
@@ -333,6 +124,7 @@ export function HeroSelectScreen() {
           </View>
         )}
       </ScrollView>
+      {notice ? <StatusToast {...notice} bottomInset={bottom} /> : null}
     </View>
   );
 }
@@ -387,22 +179,6 @@ const styles = StyleSheet.create({
     color: "#d7c19a",
     fontSize: 15,
     fontWeight: "600",
-    textAlign: "center",
-  },
-  sourceStatus: {
-    alignItems: "center",
-    gap: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#5a412b",
-    backgroundColor: "#1d130f",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  sourceStatusText: {
-    color: "#d7c19a",
-    fontSize: 14,
-    fontWeight: "700",
     textAlign: "center",
   },
   retryButton: {

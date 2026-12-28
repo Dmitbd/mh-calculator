@@ -42,6 +42,8 @@
 - [heroListFilters.ts](../src/features/heroes/utils/heroListFilters.ts)
 - [heroListGrouping.ts](../src/features/heroes/utils/heroListGrouping.ts)
 - [heroBuildTabs.ts](../src/features/heroes/model/heroBuildTabs.ts)
+- [useHeroBuildSource.ts](../src/features/heroes/hooks/useHeroBuildSource.ts)
+- [StatusToast.tsx](../src/shared/ui/StatusToast.tsx)
 - [heroBuildLoading.ts](../src/features/heroes/model/heroBuildLoading.ts)
 - [sourceSelection.ts](../src/features/heroes/model/sourceSelection.ts)
 - [heroBuildDiagnostics.ts](../src/features/heroes/model/heroBuildDiagnostics.ts)
@@ -90,15 +92,15 @@
 
 ## Catalog Availability And Loading
 
-Экран `/heroes` выбирает один источник доступности через явное состояние `checking | remote | fallback`:
+Каталог и просмотр используют один [useHeroBuildSource](../src/features/heroes/hooks/useHeroBuildSource.ts) и одну машину выбора источника. `checking` означает, что контент ещё не принят. `fallback` и `remote` обозначают текущий снимок, а независимый `isRefreshing` разрешает обновлять его в фоне. При статическом рендеринге и первой гидратации разметка одинакова. Чтение данных начинается в клиентском эффекте.
 
-1. независимо от конфигурации Supabase static render и первый hydration-render синхронно находятся в `checking`, показывают общий `ScreenLoader` и не вычисляют карточки из локального каталога или resource-запрос;
-2. один GET к repository-owned Supabase Edge Function `/bootstrap` с настраиваемым timeout по умолчанию `8` секунд подтверждает backend и manifest: `status: "ok"`, ограниченные `contentVersion`, стабильный server-derived `contentUpdatedAt`, `schemaVersion: 1`, не более `16` resource manifests и обязательный `heroBuilds.version + sha256 etag`;
-3. только после совместимого bootstrap выполняется единственное чтение полного `heroBuilds` snapshot; его успех переводит экран в `remote`, а каталог строится из IDs этого же атомарно принятого набора без отдельного запроса IDs и без примеси `heroesWithBuilds`;
-4. полный remote snapshot проверяет bootstrap metadata, count, уникальные hero IDs, checksum точного SQL-generated UTF-8 текста и каждый payload общей total resource-bounded схемой; только timeout, partial/mismatch, network/HTTP error, слишком большой или невалидный JSON переводят загрузку в fallback, который выбирает более свежий из совместимого LKG и generated bundled snapshot;
-5. только после client effect отсутствие конфигурации выбирает `fallback`; это сохраняет одинаковую SSR/hydration-разметку, после которой локальный каталог появляется без network-запроса.
+1. В настроенной сборке GET к Supabase Edge Function `/bootstrap` проверяет `status: "ok"`, совместимость `schemaVersion: 1`, ограниченный `contentVersion`, стабильный серверный `contentUpdatedAt` и до 16 ресурсов с обязательными `heroBuilds.version` и SHA-256 etag. Тайм-аут составляет 5 секунд.
+2. Только совместимый manifest разрешает загрузку полного опубликованного снимка. Сетевой тайм-аут снимка составляет 7 секунд, поэтому два последовательных запроса занимают до 12 секунд в фоне. Оба тайм-аута отменяют соответствующий fetch и чтение потока через AbortSignal. Проверяются совпадение metadata, число записей, уникальность ID, контрольная сумма исходного UTF-8 текста и схема каждого payload.
+3. Если за первые 400 мс источник не выбран, экран открывает проверенный встроенный снимок и показывает внизу «Загружаем данные с сервера…». Более свежий совместимый сохранённый снимок (LKG) подменяет встроенный, пока серверный ответ не принят. Ожидание хранилища не блокирует просмотр. Уведомление не перехватывает касания. Пользователь может искать, фильтровать и открывать героев во время запроса.
+4. Успех атомарно заменяет снимок, без смешивания серверных и локальных записей. Неизвестные ID не добавляются в мастер-каталог. После плашки 1,5 секунды видно «Данные загружены с сервера.». При быстром успехе уведомления нет. При несовместимости, ошибке, невалидном или частичном ответе, тайм-ауте или отключённом сервере 1,5 секунды видно «Используются локальные данные.». После ошибки подключения доступна кнопка «Повторить». Она обновляет manifest в фоне, сохраняя видимые данные.
+5. `EXPO_PUBLIC_SERVER_ENABLED=false` отключает сервер целиком и немедленно использует тот же полный локальный снимок и LKG. Без явного отключения и при отсутствии URL или ключа сохраняется прежний режим разработки с двумя исходными комплектами из game-data. В обоих случаях сеть не используется и кнопки повтора нет.
 
-Совместимый bootstrap принадлежит `features/builds`, экспортируется через публичный API, кэшируется на сессию и дедуплицирует параллельные callers; fallback-результат не кэшируется навсегда, а явный retry выполняет `force`-перепроверку. Каталог и экран билда используют hero-owned машину `sourceSelection` для переходов bootstrap и hero-build resource, поэтому повторная попытка является фоновой: уже показанный remote или fallback каталог остаётся видимым, а встроенный loader не заменяет его пустым состоянием. Полный snapshot loader сам ограничен `8` секундами и отменяет свой streaming fetch через `AbortSignal`; экран дополнительно игнорирует поздний ответ после unmount, смены route или более нового запроса. Неизвестные remote IDs не превращаются в героев.
+Транспорт принадлежит `features/builds`. Успешный bootstrap кэшируется на сессию, параллельные запросы разделяют общую операцию, неудача не кэшируется. Запросы чтения каталога не создают SDK-клиент авторизации. Решение о повторной попытке, отображении и уведомлениях принадлежит `features/heroes`. Поздние результаты после смены героя, ухода с экрана или нового запроса игнорируются. Ответ LKG не может заменить принятый серверный снимок.
 
 Bootstrap body ограничен по фактическим UTF-8 байтам. Streaming-ответ отменяет reader при превышении budget до освобождения lock. В runtime без streaming body и bootstrap, и snapshot допускают отсутствующий или CORS-скрытый `Content-Length`; если заголовок доступен, нечисловое, небезопасное или превышающее budget значение отклоняется до `text()`. После чтения проверяется фактический размер распакованного UTF-8 текста до JSON parse. `Content-Length` описывает сжатый сетевой ответ и не сравнивается с длиной автоматически распакованного Fetch body. Общий deadline ограничивает также чтение текста. Валидный gzip-ответ не должен переводить приложение на локальную копию.
 
@@ -136,16 +138,9 @@ LKG хранится через AsyncStorage неизменяемыми поко
 
 ## Build Loading And Fallback
 
-На `/heroes/[heroId]`:
+На `/heroes/[heroId]` действует тот же порядок загрузки, что и в каталоге. При смене героя предыдущие данные, выбор вкладки и таймеры уведомлений сбрасываются. Вкладка и её содержимое определяются за один рендер. При обновлении снимка сохраняется выбранный пользователем путь, если соответствующий билд остался доступен. В остальных случаях берётся первый готовый путь. Отсутствие героя в успешно полученном полном снимке означает пустой результат. Неизвестный герой показывает «Герой не найден.», отсутствие готового билда — «Билд для этого режима ещё не готов.».
 
-1. герой ищется в мастер-каталоге;
-2. локальный `getHeroBuildSet(heroId)` становится fallback;
-3. при настроенном Supabase экран сначала принимает совместимый bootstrap, и только затем через тот же ограниченный `8` секундами full-resource snapshot выбирает комплект героя;
-4. отсутствие героя в полностью принятом удалённом snapshot сохраняет контролируемое пустое значение для него, а failure всего ресурса выбирает LKG или bundled fallback;
-5. неизвестный `heroId` показывает `Герой не найден.`;
-6. отсутствие готового билда показывает контролируемое пустое состояние, а не частично собранные секции.
-
-Публичные Supabase URL и anon key читаются через прямые `process.env.EXPO_PUBLIC_*` свойства на module boundary, чтобы Expo гарантированно встроил их в configured browser bundle; чистый no-config export сохраняет `null`-конфигурацию. При настроенном Supabase первоначальная загрузка комплекта показывает общий `ScreenLoader` и не раскрывает bundled билд до завершения bootstrap и выбора remote/fallback ресурса. Смена route `heroId` атомарно сбрасывает комплект и active tab path до render нового заголовка и игнорирует поздний ответ прежнего ресурса; принятый комплект и его валидный default path также фиксируются одной state transition без промежуточного empty-state. Без клиента detail выбирает локальный комплект при инициализации, а каталог — после первого client effect ради SSR/hydration parity; `not-configured` диагностируется ровно один раз на загрузку героя или каталога. Loader не имеет искусственной минимальной задержки и исчезает при любом контролируемом результате; timeout или неожиданное отклонение promise возвращает локальный fallback без unhandled rejection. Причина контролируемого fallback проходит через hero-owned wrapper в общий bounded transport `MH_DIAGNOSTIC` только с allowlisted `area`, `event`, `reason`, `resource`, `route`, `heroId`; имена и значения строк ограничены `64` символами, raw backend error, stack, payload и credentials не принимаются API диагностики.
+Публичные переменные читаются через прямые свойства `process.env.EXPO_PUBLIC_*`, чтобы Expo включил их в сборку. При отсутствии клиента `not-configured` диагностируется один раз на загрузку героя или каталога. Диагностика `MH_DIAGNOSTIC` принимает только `area`, `event`, `reason`, `resource`, `route`, `heroId` до 64 символов, без ошибок сервера, токенов или payload.
 
 Edge Function использует `SUPABASE_ANON_KEY` и одним вызовом обращается к узкому SQL RPC `get_published_hero_builds_bootstrap_manifest`. `SECURITY INVOKER`, явный `status = 'published'` и действующая публичная RLS policy исключают service-role bypass и draft/private данные. Внутри одного database snapshot RPC агрегирует полный набор `hero_id`, `revision` и UTC `updated_at`; manifest возвращает также стабильный максимум `contentUpdatedAt`. Полный payload выдаёт отдельный RLS-preserving RPC с DB-side лимитом `1000`, а клиент принимает его только при полном совпадении count/version/etag/date с bootstrap. Список IDs или один detail payload не могут создать LKG с global manifest; удалённые герои исчезают только вместе с новым полным snapshot. Bootstrap остаётся единственной проверкой доступности: внешнего ping или `navigator.onLine` нет.
 
@@ -307,7 +302,7 @@ Parser остаётся ограниченным текущим `HeroBuildSet` �
 - связывать артефакты и руны попарно или менять порядок вариантов при чтении;
 - определять класс Iconic Weapon по выбранному оружию или UI-подписи;
 - скрывать локальный fallback только из-за недоступного Supabase;
-- выбирать fallback уже во время SSR: static render и первый hydration-render обязаны показывать одинаковый loader-only state, а client effect затем принимает remote или fallback;
+- выбирать fallback уже во время SSR: static render и первый hydration-render обязаны показывать одинаковый loader-only state, после клиентского эффекта допускается показ локальной копии во время обновления;
 - импортировать admin-компоненты или admin-типы в пользовательскую feature.
 - принимать `jsonb` как `HeroBuildSet` без runtime-валидации на repository boundary.
 - снимать resource budgets или принимать новые поля текущей schema version без явного изменения контракта и тестов.
