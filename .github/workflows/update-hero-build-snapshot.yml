@@ -38,6 +38,7 @@ jobs:
 
       - name: Export and verify snapshot
         env:
+          EXPO_PUBLIC_SERVER_ENABLED: ${{ vars.EXPO_PUBLIC_SERVER_ENABLED }}
           SUPABASE_ANON_KEY: ${{ secrets.SNAPSHOT_SUPABASE_ANON_KEY }}
           SUPABASE_URL: ${{ secrets.SNAPSHOT_SUPABASE_URL }}
         run: |
