@@ -261,6 +261,11 @@ function createProjectArchitectureRules() {
       },
     },
     {
+      from: ["src/features/heroes/hooks"],
+      name: "hero-source-hooks-cannot-import-presentation",
+      to: ["src/features/heroes/screens", "src/features/heroes/components", "src/shared/ui"],
+    },
+    {
       name: "screens-and-hooks-cannot-import-raw-json",
       test: (edge) =>
         edge.resolvedTarget?.endsWith(".json") === true &&

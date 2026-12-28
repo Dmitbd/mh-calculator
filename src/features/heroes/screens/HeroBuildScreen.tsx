@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -7,10 +7,7 @@ import {
   DivinitySkillLoadoutSection,
   getBuildSetFromSnapshot,
   getHeroBuildSupabaseClient,
-  isHeroBuildSnapshotRemoteTimeoutError,
-  loadDataBootstrap,
-  loadAndCacheRemoteHeroBuildSnapshot,
-  loadHeroBuildSnapshotFallback,
+  type HeroBuildTabPath,
 } from "@/features/builds";
 import {
   getCurrentAdminSession,
@@ -27,7 +24,6 @@ import {
 import {
   getHeroById,
   getHeroBuildSet,
-  filterTabsWithReadyBuilds,
   getBuildAtPath,
   getTabByPath,
   sortBuildTabs,
@@ -35,28 +31,17 @@ import {
 
 import { ScreenHeader, SCREEN_HEADER_HEIGHT } from "@/shared/ui/ScreenHeader";
 import { ScreenLoader } from "@/shared/ui/ScreenLoader";
-import { useCriticalImagePreload } from "@/shared/lib/imagePreload";
-import {
-  acceptBootstrap,
-  acceptResource,
-  beginResource,
-  rejectBootstrap,
-  rejectResource,
-} from "../model/sourceSelection";
+import { StatusToast } from "@/shared/ui/StatusToast";
+import { useHeroBuildSource } from "../hooks/useHeroBuildSource";
 
 import { HeroMetadataRow } from "../components/HeroMetadataRow";
 import { HeroBuildBranchSection } from "../components/hero-build/HeroBuildBranchSection";
 import { HeroBuildEquipmentSection } from "../components/hero-build/HeroBuildEquipmentSection";
 import { HeroBuildTabsSection } from "../components/hero-build/HeroBuildTabsSection";
 import { HeroBuildWeaponAwakeningSection } from "../components/hero-build/HeroBuildWeaponAwakeningSection";
-import {
-  createHeroBuildLoadState,
-  resolveHeroBuildLoadState,
-} from "../model/heroBuildLoading";
-import { reportHeroBuildFallbackSelected } from "../model/heroBuildDiagnostics";
+import { resolveHeroBuildTabs } from "../model/heroBuildLoading";
 import { getHeroBuildTabViewModel } from "../model/heroBuildTabs";
 import { mapBuildToView } from "../utils/mapBuildToView";
-import { getHeroMetadataImageSources } from "../utils/heroCriticalImages";
 
 const SCREEN_PADDING = 20;
 type HeroBuildScreenProps = {
@@ -66,7 +51,11 @@ type HeroBuildScreenProps = {
 };
 
 /** Read-only экран билда героя: вёрстка branch-builder без редактирования */
-export function HeroBuildScreen({
+export function HeroBuildScreen(props: HeroBuildScreenProps) {
+  return <HeroBuildContent key={props.heroId} {...props} />;
+}
+
+function HeroBuildContent({
   heroId,
   initialAdminSession,
 }: HeroBuildScreenProps) {
@@ -74,162 +63,23 @@ export function HeroBuildScreen({
   const router = useRouter();
 
   const hero = getHeroById(heroId);
-  const criticalImageSources = useMemo(
-    () => (hero ? getHeroMetadataImageSources(hero) : []),
-    [hero],
+  const selectBuild = useCallback(
+    (source: Parameters<typeof getBuildSetFromSnapshot>[0]) =>
+      getBuildSetFromSnapshot(source, heroId),
+    [heroId],
   );
-  const criticalImagesReady = useCriticalImagePreload(criticalImageSources, {
-    enabled: Boolean(hero),
-    readinessKey: heroId,
-  });
-  const fallbackBuildSet = getHeroBuildSet(heroId);
-  const [client] = useState(() => getHeroBuildSupabaseClient());
-  const noClientDiagnosticHeroId = useRef<string | null>(null);
-  const [loadState, setLoadState] = useState(() =>
-    createHeroBuildLoadState({
-      fallbackBuildSet,
-      hasRemoteClient: Boolean(client),
-      heroId,
-    }),
+  const { resource, notice } = useHeroBuildSource(
+    getHeroBuildSet(heroId),
+    selectBuild,
+    heroId,
   );
-  const currentLoadState =
-    loadState.heroId === heroId
-      ? loadState
-      : createHeroBuildLoadState({
-          fallbackBuildSet,
-          hasRemoteClient: Boolean(client),
-          heroId,
-        });
-
-  if (currentLoadState !== loadState) {
-    setLoadState(currentLoadState);
-  }
-
+  const [selectedPath, setSelectedPath] = useState<HeroBuildTabPath>([]);
   const [adminSession, setAdminSession] = useState<AdminSession | null>(
     initialAdminSession ?? null,
   );
   const [isAuthChecked, setIsAuthChecked] = useState(
     initialAdminSession !== undefined,
   );
-
-  useEffect(() => {
-    let isMounted = true;
-
-    if (!client) {
-      if (noClientDiagnosticHeroId.current !== heroId) {
-        noClientDiagnosticHeroId.current = heroId;
-        reportHeroBuildFallbackSelected({
-          heroId,
-          reason: "not-configured",
-        });
-      }
-
-      return () => {
-        isMounted = false;
-      };
-    }
-
-    const loadBuild = async () => {
-      let sourceSelection = currentLoadState.sourceSelection;
-      try {
-        const bootstrap = await loadDataBootstrap();
-        if (!isMounted) {
-          return;
-        }
-
-        if (bootstrap.source === "fallback") {
-          reportHeroBuildFallbackSelected({
-            heroId,
-            reason: bootstrap.reason,
-          });
-          const fallback = await loadHeroBuildSnapshotFallback();
-          sourceSelection = rejectBootstrap(sourceSelection, bootstrap.reason);
-          sourceSelection = rejectResource(
-            sourceSelection,
-            "heroBuilds",
-            bootstrap.reason,
-          );
-          sourceSelection = {
-            ...sourceSelection,
-            resources: {
-              ...sourceSelection.resources,
-              heroBuilds: {
-                ...sourceSelection.resources.heroBuilds,
-                data: getBuildSetFromSnapshot(fallback, heroId),
-              },
-            },
-          };
-          const nextSelection = sourceSelection;
-          setLoadState((current) =>
-            current.heroId === heroId
-              ? resolveHeroBuildLoadState(current, nextSelection)
-              : current,
-          );
-          return;
-        }
-
-        sourceSelection = acceptBootstrap(sourceSelection, bootstrap.manifest);
-        sourceSelection = beginResource(sourceSelection, "heroBuilds");
-
-        const fullRemote = await loadAndCacheRemoteHeroBuildSnapshot(
-          bootstrap.manifest,
-        );
-        const acceptedBuildSet = getBuildSetFromSnapshot(fullRemote, heroId);
-        sourceSelection = acceptResource(
-          sourceSelection,
-          "heroBuilds",
-          acceptedBuildSet,
-        );
-        const acceptedSelection = sourceSelection;
-
-        if (isMounted) {
-          setLoadState((current) =>
-            current.heroId === heroId
-              ? resolveHeroBuildLoadState(current, acceptedSelection)
-              : current,
-          );
-        }
-      } catch (error) {
-        if (isMounted) {
-          const reason = isHeroBuildSnapshotRemoteTimeoutError(error)
-            ? ("timeout" as const)
-            : ("network" as const);
-          reportHeroBuildFallbackSelected({
-            heroId,
-            reason,
-          });
-          const fallback = await loadHeroBuildSnapshotFallback();
-          sourceSelection = rejectResource(
-            sourceSelection,
-            "heroBuilds",
-            reason,
-          );
-          sourceSelection = {
-            ...sourceSelection,
-            resources: {
-              ...sourceSelection.resources,
-              heroBuilds: {
-                ...sourceSelection.resources.heroBuilds,
-                data: getBuildSetFromSnapshot(fallback, heroId),
-              },
-            },
-          };
-          const failedSelection = sourceSelection;
-          setLoadState((current) =>
-            current.heroId === heroId
-              ? resolveHeroBuildLoadState(current, failedSelection)
-              : current,
-          );
-        }
-      }
-    };
-
-    void loadBuild();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [client, fallbackBuildSet, heroId]);
 
   useEffect(() => {
     if (initialAdminSession !== undefined) {
@@ -264,10 +114,10 @@ export function HeroBuildScreen({
     };
   }, [initialAdminSession]);
 
-  const { activePath, buildSet, isLoading: isBuildLoading } = currentLoadState;
-  const sortedTabs = useMemo(
-    () => (buildSet ? filterTabsWithReadyBuilds(buildSet.tabs) : []),
-    [buildSet],
+  const isBuildLoading = resource.source === "checking";
+  const { activePath, sortedTabs } = useMemo(
+    () => resolveHeroBuildTabs(resource.data, selectedPath),
+    [resource.data, selectedPath],
   );
 
   const build = getBuildAtPath(sortedTabs, activePath);
@@ -303,25 +153,15 @@ export function HeroBuildScreen({
 
     if (tab.kind === "group" && tab.children && tab.children.length > 0) {
       const firstChild = sortBuildTabs(tab.children)[0];
-      setLoadState((current) => ({
-        ...current,
-        activePath: [tabId, firstChild.id],
-      }));
+      setSelectedPath([tabId, firstChild.id]);
       return;
     }
 
-    setLoadState((current) => ({ ...current, activePath: [tabId] }));
+    setSelectedPath([tabId]);
   };
 
   const handleSelectChildTab = (tabId: string) => {
-    if (!activeTopId) {
-      return;
-    }
-
-    setLoadState((current) => ({
-      ...current,
-      activePath: [activeTopId, tabId],
-    }));
+    if (activeTopId) setSelectedPath([activeTopId, tabId]);
   };
 
   const handleEditBuild = () => {
@@ -335,7 +175,6 @@ export function HeroBuildScreen({
     paddingTop: SCREEN_HEADER_HEIGHT + top + 10,
     paddingBottom: SCREEN_PADDING + bottom,
   };
-  const isInitialContentLoading = isBuildLoading || !criticalImagesReady;
 
   if (!hero) {
     return (
@@ -354,7 +193,7 @@ export function HeroBuildScreen({
       <ScrollView
         contentContainerStyle={[styles.container, contentPadding]}
       >
-        {isInitialContentLoading ? (
+        {isBuildLoading ? (
           <ScreenLoader label="Загружаем билд" />
         ) : (
           <>
@@ -441,6 +280,7 @@ export function HeroBuildScreen({
           </>
         )}
       </ScrollView>
+      {notice ? <StatusToast {...notice} bottomInset={bottom} /> : null}
     </View>
   );
 }

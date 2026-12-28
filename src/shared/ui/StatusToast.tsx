@@ -1,28 +1,26 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-type StatusToastKind = "success" | "error";
+type StatusToastKind = "success" | "error" | "info";
 
 type StatusToastProps = {
   kind: StatusToastKind;
   message: string;
+  bottomInset?: number;
   onDismiss?: () => void;
 };
 
-export function StatusToast({ kind, message, onDismiss }: StatusToastProps) {
+export function StatusToast({ kind, message, bottomInset = 0, onDismiss }: StatusToastProps) {
   return (
     <View
       accessibilityRole="alert"
       style={[
         styles.toast,
-        kind === "success" ? styles.successToast : styles.errorToast,
+        !onDismiss && styles.passThrough,
+        { bottom: 18 + bottomInset },
+        styles[`${kind}Toast`],
       ]}
     >
-      <Text
-        style={[
-          styles.message,
-          kind === "success" ? styles.successText : styles.errorText,
-        ]}
-      >
+      <Text style={[styles.message, styles[`${kind}Text`]]}>
         {message}
       </Text>
       {kind === "error" && onDismiss ? (
@@ -44,7 +42,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 16,
     right: 16,
-    bottom: 18,
     zIndex: 200,
     minHeight: 48,
     flexDirection: "row",
@@ -58,6 +55,16 @@ const styles = StyleSheet.create({
   successToast: {
     borderColor: "#4f7b46",
     backgroundColor: "#172516",
+  },
+  passThrough: {
+    pointerEvents: "none",
+  },
+  infoToast: {
+    borderColor: "#8a6a44",
+    backgroundColor: "#2c2118",
+  },
+  infoText: {
+    color: "#f6d59a",
   },
   errorToast: {
     borderColor: "#9c5144",

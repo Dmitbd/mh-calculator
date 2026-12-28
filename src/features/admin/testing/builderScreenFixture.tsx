@@ -293,4 +293,5 @@ export function renderAdminBuilder() {
     );
 }
 
+export { BuilderEntryScreen } from "../screens/BuilderEntryScreen";
 export { DivinityBranchBuilderScreen };

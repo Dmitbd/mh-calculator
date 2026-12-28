@@ -79,7 +79,7 @@ test("uses the dark calculator palette across the ranking, filters and details",
 });
 
 for (const width of [320, 336, 360, 768, 1024, 1440]) {
-  test(`keeps filter controls aligned and preserves the table and scroll at ${width}px`, async ({ page }) => {
+  test(`keeps filter controls aligned and preserves the table and scroll at ${width}px`, { tag: width >= 768 ? "@wide" : [] }, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 });
     await page.goto("/mh-calculator/hero-popularity");
     const table = page.getByTestId("popularity-table");
@@ -149,7 +149,7 @@ for (const width of [320, 336, 360, 768, 1024, 1440]) {
   });
 }
 
-test("switches chapter on tablet without moving the grid and compares two chapters on desktop", async ({ page }) => {
+test("switches chapter on tablet without moving the grid and compares two chapters on desktop", { tag: "@wide" }, async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 900 });
   await page.goto("/mh-calculator/hero-popularity");
   await info(page, "Сусаноо").click();
@@ -179,7 +179,7 @@ test("switches chapter on tablet without moving the grid and compares two chapte
 });
 
 for (const width of [320, 871, 1440]) {
-  test(`shows every chapter above the selected data at ${width}px`, async ({ page }) => {
+  test(`shows every chapter above the selected data at ${width}px`, { tag: width >= 768 ? "@wide" : [] }, async ({ page }) => {
     await page.setViewportSize({ width, height: 831 });
     await page.goto("/mh-calculator/hero-popularity");
     await info(page, "Исида").click();
@@ -218,7 +218,7 @@ for (const width of [320, 871, 1440]) {
   });
 }
 
-test("supports both composition sizes, names, roles and metric sorting", async ({ page }) => {
+test("supports both composition sizes, names, roles and metric sorting", { tag: "@wide" }, async ({ page }) => {
   await page.setViewportSize({ width: 1105, height: 900 });
   await page.goto("/mh-calculator/hero-popularity");
   await filterButton(page).click();

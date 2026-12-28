@@ -27,9 +27,12 @@ let remoteInFlight: {
 let cachedRemote: { key: string; value: HeroBuildSnapshotSource } | null = null;
 let bundledSnapshot: ParsedHeroBuildSnapshot | null = null;
 
-export async function loadHeroBuildSnapshotFallback(): Promise<HeroBuildSnapshotSource> {
-  const lastKnownGood = await loadLastKnownGoodHeroBuildSnapshot();
+export async function loadHeroBuildSnapshotFallback(
+  onBundled?: (source: HeroBuildSnapshotSource) => void,
+): Promise<HeroBuildSnapshotSource> {
   const bundled = getBundledSnapshot();
+  onBundled?.({ snapshot: bundled, source: "bundled" });
+  const lastKnownGood = await loadLastKnownGoodHeroBuildSnapshot();
   if (lastKnownGood && compareHeroBuildSnapshotFreshness(lastKnownGood, bundled) >= 0) {
     return { snapshot: lastKnownGood, source: "last-known-good" };
   }

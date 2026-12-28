@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AppImage } from "@/shared/ui/AppImage";
@@ -28,7 +29,7 @@ type HeroListCardProps = {
 };
 
 /** Карточка героя в списке билдов */
-export function HeroListCard({ hero, onPress }: HeroListCardProps) {
+export const HeroListCard = memo(function HeroListCard({ hero, onPress }: HeroListCardProps) {
   const rarity = getDictionaryEntry(heroRarities, hero.rarity);
   const role = getDictionaryEntry(heroRoles, hero.role);
   const element = getDictionaryEntry(heroElements, hero.element);
@@ -84,7 +85,7 @@ export function HeroListCard({ hero, onPress }: HeroListCardProps) {
       <Text style={styles.chevron}>›</Text>
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

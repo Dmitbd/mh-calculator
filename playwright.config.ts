@@ -4,7 +4,14 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false,
   outputDir: "test-results/playwright",
-  projects: [{ name: "chromium", use: devices["Desktop Chrome"] }],
+  projects: [
+    { name: "chromium", use: devices["Desktop Chrome"] },
+    {
+      name: "mobile",
+      use: devices["Pixel 7"],
+      grepInvert: /@wide/,
+    },
+  ],
   reporter: process.env.CI ? "github" : "line",
   retries: process.env.CI ? 1 : 0,
   testDir: "e2e",

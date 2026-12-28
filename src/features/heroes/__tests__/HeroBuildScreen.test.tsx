@@ -30,7 +30,6 @@ const mockAcceptBootstrapTransition = jest.fn();
 const mockAcceptResourceTransition = jest.fn();
 const mockRejectBootstrapTransition = jest.fn();
 const mockRejectResourceTransition = jest.fn();
-const mockUseCriticalImagePreload = jest.fn(() => true);
 const remoteBootstrap = {
   manifest: {
     status: "ok",
@@ -61,6 +60,11 @@ jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
 }));
 
+jest.mock("@/shared/lib/supabaseConfig", () => ({
+  ...jest.requireActual("@/shared/lib/supabaseConfig"),
+  readSupabaseConfig: () => mockGetSupabaseClient(),
+}));
+
 jest.mock("@/features/builds", () => {
   const actual = jest.requireActual("@/features/builds");
   return {
@@ -75,10 +79,6 @@ jest.mock("@/features/builds", () => {
       mockLoadHeroBuildSnapshotFallback(...args),
   };
 });
-
-jest.mock("@/shared/lib/imagePreload", () => ({
-  useCriticalImagePreload: () => mockUseCriticalImagePreload(),
-}));
 
 jest.mock("@/features/heroes/model/sourceSelection", () => {
   const actual = jest.requireActual("@/features/heroes/model/sourceSelection");
@@ -108,11 +108,7 @@ import { AccessibilityInfo } from "react-native";
 
 import { getHeroBuildSet } from "@/features/game-data/heroes/heroBuilds";
 import { HeroBuildScreen } from "@/features/heroes/screens/HeroBuildScreen";
-import {
-  createHeroBuildLoadState,
-  resolveHeroBuildLoadState,
-} from "@/features/heroes/model/heroBuildLoading";
-import { acceptResource } from "@/features/heroes/model/sourceSelection";
+import { resolveHeroBuildTabs } from "@/features/heroes/model/heroBuildLoading";
 
 describe("HeroBuildScreen", () => {
   let diagnostic: jest.SpyInstance;
@@ -148,10 +144,10 @@ describe("HeroBuildScreen", () => {
     mockAcceptResourceTransition.mockClear();
     mockRejectBootstrapTransition.mockClear();
     mockRejectResourceTransition.mockClear();
-    mockUseCriticalImagePreload.mockReturnValue(true);
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -175,40 +171,23 @@ describe("HeroBuildScreen", () => {
     expect(screen.getByLabelText("Select Боссы build tab")).toBeTruthy();
   });
 
-  test("waits for selected hero metadata before showing the initial build", () => {
-    mockUseCriticalImagePreload.mockReturnValue(false);
+  test("shows the initial build while metadata images are still pending", () => {
+    render(<HeroBuildScreen heroId="bastet" initialAdminSession={null} />);
 
-    const view = render(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
-
-    expect(
-      screen.getByRole("progressbar", { name: "Загружаем билд" }),
-    ).toBeTruthy();
-    expect(screen.queryByText("Axe of Pangu")).toBeNull();
-
-    mockUseCriticalImagePreload.mockReturnValue(true);
-    view.rerender(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
-
+    expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByText("Axe of Pangu")).toBeTruthy();
   });
 
-  test("keeps one loader mounted across backend and critical image phases", async () => {
+  test("releases the loader as soon as the backend resolves, before image events", async () => {
     let resolveBuild!: (source: unknown) => void;
     mockGetSupabaseClient.mockReturnValue({});
-    mockUseCriticalImagePreload.mockReturnValue(false);
     mockLoadAndCacheRemoteHeroBuildSnapshot.mockReturnValue(
       new Promise((resolve) => {
         resolveBuild = resolve;
       }),
     );
 
-    const view = render(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
-    const initialLoaderMark = screen.getByTestId("screen-loader-mark");
+    render(<HeroBuildScreen heroId="bastet" initialAdminSession={null} />);
 
     expect(
       screen.getByRole("progressbar", { name: "Загружаем билд" }),
@@ -225,16 +204,7 @@ describe("HeroBuildScreen", () => {
       });
     });
 
-    expect(
-      screen.getByRole("progressbar", { name: "Загружаем билд" }),
-    ).toBeTruthy();
-    expect(screen.getByTestId("screen-loader-mark")).toBe(initialLoaderMark);
-    expect(screen.queryByText("Axe of Pangu")).toBeNull();
-
-    mockUseCriticalImagePreload.mockReturnValue(true);
-    view.rerender(
-      <HeroBuildScreen heroId="bastet" initialAdminSession={null} />,
-    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
 
     expect(screen.getByText("Axe of Pangu")).toBeTruthy();
   });
@@ -490,9 +460,11 @@ describe("HeroBuildScreen", () => {
     );
     expect(await screen.findByText("Axe of Pangu")).toBeTruthy();
 
-    view.rerender(
-      <HeroBuildScreen heroId="morana" initialAdminSession={null} />,
-    );
+    await act(async () => {
+      view.rerender(
+        <HeroBuildScreen heroId="morana" initialAdminSession={null} />,
+      );
+    });
 
     expect(screen.getByText("Морана")).toBeTruthy();
     expect(screen.queryByText("Axe of Pangu")).toBeNull();
@@ -501,27 +473,32 @@ describe("HeroBuildScreen", () => {
     ).toBeTruthy();
   });
 
-  test("resolves a build and its valid active path in one state transition", () => {
-    const initialState = createHeroBuildLoadState({
-      fallbackBuildSet: getHeroBuildSet("bastet"),
-      hasRemoteClient: true,
-      heroId: "bastet",
-    });
+  test("resolves a build and its valid active path in one render", () => {
     const buildSet = getHeroBuildSet("bastet");
+    expect(resolveHeroBuildTabs(buildSet, ["removed"]).activePath).toEqual(["pvp"]);
+    expect(resolveHeroBuildTabs(null, ["pvp"]).activePath).toEqual([]);
+  });
 
-    const resolvedState = resolveHeroBuildLoadState(
-      initialState,
-      acceptResource(initialState.sourceSelection, "heroBuilds", buildSet),
-    );
-
-    expect(resolvedState).toEqual(
-      expect.objectContaining({
-        activePath: expect.arrayContaining([expect.any(String)]),
-        buildSet,
-        heroId: "bastet",
-        isLoading: false,
-      }),
-    );
+  test("preserves an active child tab when the remote build replaces a slow local preview", async () => {
+    jest.useFakeTimers();
+    let finish!: (value: unknown) => void;
+    mockGetSupabaseClient.mockReturnValue({});
+    mockLoadAndCacheRemoteHeroBuildSnapshot.mockReturnValue(new Promise((resolve) => {
+      finish = resolve;
+    }));
+    render(<HeroBuildScreen heroId="bastet" initialAdminSession={null} />);
+    await act(async () => jest.advanceTimersByTimeAsync(400));
+    expect(screen.getByText("Загружаем данные с сервера…")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Select PvE build tab"));
+    fireEvent.press(screen.getByLabelText("Select Кампания build tab"));
+    await act(async () => finish({
+      source: "remote",
+      snapshot: { heroBuilds: [{ buildSet: getHeroBuildSet("bastet"), heroId: "bastet" }] },
+    }));
+    expect(screen.getByText("Данные загружены с сервера.")).toBeTruthy();
+    expect(screen.getByLabelText("Select Кампания build tab")).toBeTruthy();
+    await act(async () => jest.advanceTimersByTimeAsync(1500));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   test("reports a controlled remote fallback kind for diagnostics", async () => {

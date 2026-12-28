@@ -169,20 +169,20 @@ function ActiveFilter({ name, onRemove }: { name: string; onRemove: () => void }
     </Pressable>
   );
 }
-function LineupWindow({
-  first, estimatedHeight, renderRows, getScrollRoot,
+function RankingWindow({
+  keepMounted, estimatedHeight, renderRows, getScrollRoot,
 }: {
-  first: boolean;
+  keepMounted: boolean;
   estimatedHeight: number;
   renderRows: () => ReactNode;
   getScrollRoot: () => Element | null;
 }) {
   const element = useRef<View>(null);
   const measuredHeight = useRef<number | null>(null);
-  const [visible, setVisible] = useState(first);
+  const [visible, setVisible] = useState(keepMounted);
 
   useEffect(() => {
-    if (first) return;
+    if (keepMounted) return;
     // React Native Web attaches the View ref to its host DOM element.
     const node = element.current as unknown as HTMLElement;
     const observer = new IntersectionObserver(([entry]) => {
@@ -195,11 +195,12 @@ function LineupWindow({
     }, { root: getScrollRoot(), rootMargin: "1000px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [first, getScrollRoot]);
+  }, [keepMounted, getScrollRoot]);
 
+  const mounted = keepMounted || visible;
   return (
-    <View ref={element} style={visible ? styles.entries : { height: measuredHeight.current ?? estimatedHeight }}>
-      {visible && renderRows()}
+    <View ref={element} style={mounted ? styles.entries : { height: measuredHeight.current ?? estimatedHeight }}>
+      {mounted && renderRows()}
     </View>
   );
 }
@@ -224,7 +225,8 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
   const [range, setRange] = useState(allStages);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ key: string; chapter?: number } | null>(null);
+  const selectedKey = opened?.key ?? null;
   const isCampaign = mode === "campaign";
   const isHeroView = view === "heroes";
   const kind = isHeroView ? view : lineupSize;
@@ -272,17 +274,24 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
   }, [filtersOpen]);
 
   const selectRow = useCallback((key: string) => {
-    setSelectedKey((previous) => previous === key ? null : key);
+    setOpened((previous) => previous?.key === key ? null : { key });
   }, []);
+
+  function changeRange(next: StageRange) {
+    if (opened?.chapter !== undefined && (next.from !== range.from || next.to !== range.to)) {
+      setOpened({ key: opened.key });
+    }
+    setRange(next);
+  }
 
   function clearRange() {
     setBounds(emptyBounds);
-    setRange(allStages);
+    changeRange(allStages);
   }
 
   function changeRole(next: string) {
     setRole(next);
-    if (role !== next) setSelectedKey(null);
+    if (role !== next) setOpened(null);
   }
 
   function closeFilters() {
@@ -295,23 +304,28 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
   function applyFilters(nextBounds: StageBounds, nextRange: StageRange | null, nextRole: string | null) {
     if (nextRange) {
       setBounds(nextBounds);
-      setRange(nextRange);
+      changeRange(nextRange);
     }
     if (nextRole !== null) changeRole(nextRole);
     closeFilters();
   }
 
+  // Sorting may move a hero to another window and search can remove the
+  // windows entirely. Keep the open hero's chapter above both render paths.
+  const phoneChapter = isHeroView && layout === "phone" && Platform.OS === "web" && opened
+    ? { value: opened.chapter, choose: (chapter: number) => setOpened({ key: opened.key, chapter }) }
+    : undefined;
   const renderRow = ({ row, rank }: (typeof matching)[number]) => (
     <Fragment key={row.key}>
       <RankingEntry row={row} rank={rank} layout={layout} extraNarrow={extraNarrow} sort={sort}
         selected={selectedKey === row.key} onSelect={selectRow} />
       {selectedKey === row.key && (
         <PopularityBreakdown key={`${mode}|${range.from}|${range.to}`} row={row} selection={selection} mode={mode}
-          layout={layout} roster={!isHeroView && <DetailRoster ids={row.heroes} />} />
+          layout={layout} phoneChapter={phoneChapter} roster={!isHeroView && <DetailRoster ids={row.heroes} />} />
       )}
     </Fragment>
   );
-  const windowLineups = !isHeroView && matching.length > rowsPerWindow &&
+  const windowRowsEnabled = (!isHeroView || layout === "phone") && matching.length > rowsPerWindow &&
     Platform.OS === "web" && typeof IntersectionObserver !== "undefined";
   const itemWith = isHeroView ? "этим героем" : "этим составом";
 
@@ -329,17 +343,17 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
           <Text accessibilityRole="header" style={styles.heading}>Популярность по проходкам</Text>
           <View style={styles.mode}>
             <PopularitySelect label="Режим" value={mode} options={modes} onChange={(next) => {
-              setMode(next); setSelectedKey(null); setFiltersOpen(false);
+              setMode(next); setOpened(null); setFiltersOpen(false);
             }} testID="popularity-mode" />
           </View>
         </View>
         <View style={[styles.toolbar, layout !== "phone" && styles.toolbarWide]}>
           <View style={styles.nav}>
-            <Choices value={view} onChange={(next) => { setView(next); setSelectedKey(null); setFiltersOpen(false); }} />
+            <Choices value={view} onChange={(next) => { setView(next); setOpened(null); setFiltersOpen(false); }} />
             {!isHeroView && (
               <View style={styles.size} testID="popularity-sizes">
                 <PopularitySelect label="Размер состава" value={lineupSize} options={lineupSizes} onChange={(next) => {
-                  setLineupSize(next); setSelectedKey(null);
+                  setLineupSize(next); setOpened(null);
                 }} testID="popularity-size" />
               </View>
             )}
@@ -415,12 +429,16 @@ export function PopularityContent({ getScrollRoot }: { getScrollRoot: () => Elem
           <SortButton metric="reports" layout={layout} extraNarrow={extraNarrow} active={sort === "reports"} onPress={setSort} />
           <SortButton metric="stages" layout={layout} extraNarrow={extraNarrow} active={sort === "stages"} onPress={setSort} />
         </View>
-        <View style={styles.entries} key={windowLineups ? JSON.stringify([mode, range, kind, sort, query, layout, extraNarrow]) : undefined}>
-          {windowLineups ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
+        <View style={styles.entries} key={windowRowsEnabled ? JSON.stringify([mode, range, kind, role, sort, query, layout, extraNarrow]) : undefined}>
+          {windowRowsEnabled ? Array.from({ length: Math.ceil(matching.length / rowsPerWindow) }, (_, index) => {
             const start = index * rowsPerWindow;
             const windowRows = matching.slice(start, start + rowsPerWindow);
+            // Preserve the expanded block's height even when touch scrolling
+            // moves focus away from the open entry.
+            const expanded = layout === "phone" && selectedKey !== null &&
+              windowRows.some(({ row }) => row.key === selectedKey);
             return (
-              <LineupWindow key={start} first={start === 0} getScrollRoot={getScrollRoot}
+              <RankingWindow key={start} keepMounted={start === 0 || expanded} getScrollRoot={getScrollRoot}
                 estimatedHeight={windowRows.length * (layout === "desktop" ? 58 : 45)}
                 renderRows={() => windowRows.map(renderRow)} />
             );

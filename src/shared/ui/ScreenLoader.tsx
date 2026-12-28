@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Platform,
   StyleSheet,
   Text,
   View,
@@ -13,6 +14,27 @@ type ScreenLoaderProps = {
   mode?: "full" | "inline";
 };
 
+// Inline in static HTML so the orbit can start even before JS hydration.
+const webAnimation = `
+@keyframes mh-orbit { to { transform:rotate(360deg) } }
+@keyframes mh-bolt {
+  0%,100% { opacity:.82; transform:scale(.9) }
+  50% { opacity:1; transform:scale(1.12) }
+}
+@keyframes mh-ring {
+  from { opacity:.45; transform:scale(.68) }
+  to { opacity:0; transform:scale(1.18) }
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-mh-motion=orbit] { animation:mh-orbit 1.8s linear infinite }
+  [data-mh-motion=bolt] { animation:mh-bolt 1.25s ease-in-out infinite }
+  [data-mh-motion=ring] { animation:mh-ring 1.25s ease-in-out infinite }
+}`;
+
+function motionTarget(name: "ring" | "orbit" | "bolt") {
+  return Platform.OS === "web" ? { dataSet: { mhMotion: name } } : undefined;
+}
+
 export function ScreenLoader({ label, mode = "full" }: ScreenLoaderProps) {
   const pulseProgress = useRef(new Animated.Value(0)).current;
   const orbitProgress = useRef(new Animated.Value(0)).current;
@@ -20,6 +42,7 @@ export function ScreenLoader({ label, mode = "full" }: ScreenLoaderProps) {
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(true);
 
   useEffect(() => {
+    if (Platform.OS === "web") return;
     let isMounted = true;
 
     void AccessibilityInfo.isReduceMotionEnabled()
@@ -50,6 +73,7 @@ export function ScreenLoader({ label, mode = "full" }: ScreenLoaderProps) {
   }, []);
 
   useEffect(() => {
+    if (Platform.OS === "web") return;
     if (prefersReducedMotion) {
       pulseProgress.stopAnimation();
       pulseProgress.setValue(0);
@@ -139,17 +163,20 @@ export function ScreenLoader({ label, mode = "full" }: ScreenLoaderProps) {
       style={[styles.container, mode === "full" ? styles.full : styles.inline]}
       testID="screen-loader"
     >
+      {Platform.OS === "web" ? <style>{webAnimation}</style> : null}
       <View
         accessible={false}
         style={styles.markFrame}
         testID="screen-loader-mark"
       >
         <Animated.View
+          {...motionTarget("ring")}
           accessible={false}
           style={[styles.pulseRing, animatedRingStyle]}
           testID="screen-loader-pulse-ring"
         />
         <Animated.View
+          {...motionTarget("orbit")}
           accessible={false}
           style={[styles.sparkOrbit, animatedOrbitStyle]}
         >
@@ -165,6 +192,7 @@ export function ScreenLoader({ label, mode = "full" }: ScreenLoaderProps) {
           />
         </Animated.View>
         <Animated.Text
+          {...motionTarget("bolt")}
           accessible={false}
           style={[styles.bolt, animatedBoltStyle]}
           testID="screen-loader-bolt"

@@ -6,10 +6,10 @@ jest.mock("@/shared/lib/resolveAssetUri", () => ({
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { View } from "react-native";
 
+import { CalculatorCheckbox } from "@/shared/ui/CalculatorCheckbox";
 import { summonRivalryResourceCatalog } from "@/features/game-data/summon-rivalry";
 
 import { SummonCashback } from "../components/SummonCashback";
-import { SummonCashbackToggle } from "../components/SummonCashbackToggle";
 import { SummonDiamondExchange } from "../components/SummonDiamondExchange";
 import { SummonOwnedResources } from "../components/SummonOwnedResources";
 import { SummonRewardTrack } from "../components/SummonRewardTrack";
@@ -153,7 +153,7 @@ test("shows all cashback resources and toggles the checkbox", () => {
           urFragments: 5,
         }}
       />
-      <SummonCashbackToggle checked onChange={onChange} />
+      <CalculatorCheckbox label="Учитывать кешбэк" checked onChange={onChange} />
     </>,
   );
 

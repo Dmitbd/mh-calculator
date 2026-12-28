@@ -2,6 +2,18 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 describe("snapshot update workflow", () => {
+  test("guards the job and forwards the unmodified server flag to the snapshot exporter", () => {
+    const source = fs.readFileSync(path.join(process.cwd(), ".github/workflows/update-hero-build-snapshot.yml"), "utf8");
+    const guard = ["false", "off", "0"].map((flag) => `vars.EXPO_PUBLIC_SERVER_ENABLED != '${flag}'`).join(" && ");
+    expect(source.match(/snapshot-pr:\s+if: ([^\r\n]+)/)?.[1]).toBe(guard);
+
+    const exportStep = source.split("- name: ").find((step) => step.startsWith("Export and verify snapshot"));
+    const [env, run] = exportStep?.split("run: |") ?? [];
+    expect(env).toContain("env:");
+    expect(env).toContain("EXPO_PUBLIC_SERVER_ENABLED: ${{ vars.EXPO_PUBLIC_SERVER_ENABLED }}");
+    expect(run).toContain("npm run snapshot:hero-builds");
+  });
+
   test("uses a pinned checkout, idempotent branch PR, least permissions, and env-only secrets", () => {
     const source = fs.readFileSync(path.join(process.cwd(), ".github/workflows/update-hero-build-snapshot.yml"), "utf8");
     expect(source).toMatch(/actions\/checkout@[a-f0-9]{40}/);

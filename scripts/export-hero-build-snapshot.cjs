@@ -27,6 +27,11 @@ async function main() {
     replaceSnapshotDirectory(files);
     return;
   }
+  const { isServerEnabled } = require("../src/shared/lib/supabaseConfig.ts");
+  if (!isServerEnabled()) {
+    process.stdout.write("Server disabled. Existing snapshot preserved.\n");
+    return;
+  }
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   if (!url || !anonKey) {

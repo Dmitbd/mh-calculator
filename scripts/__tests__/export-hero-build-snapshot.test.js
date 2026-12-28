@@ -10,11 +10,26 @@ const scriptPath = path.join(
 const originalResolveFilename = Module._resolveFilename;
 const originalTsExtension = require.extensions[".ts"];
 const { replaceSnapshotDirectory } = require(scriptPath);
+const { spawnSync } = require("node:child_process");
 
 const nextFiles = {
   manifestJson: '{"schemaVersion":1}\n',
   resourceJson: '{"heroBuilds":[]}\n',
 };
+
+test("disabled snapshot sync exits before looking up credentials or fetching", () => {
+  const result = spawnSync(process.execPath, [scriptPath], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      EXPO_PUBLIC_SERVER_ENABLED: "false",
+      SUPABASE_URL: "",
+      SUPABASE_ANON_KEY: "",
+    },
+  });
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("Existing snapshot preserved");
+});
 
 test("snapshot exporter exposes atomic replacement without running network on import", () => {
   const source = fs.readFileSync(scriptPath, "utf8");

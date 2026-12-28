@@ -35,6 +35,8 @@
 
 Логика билдера дерева распределена так:
 - [app/admin/branch-builder.tsx](../app/admin/branch-builder.tsx) — маршрут
+- [BuilderEntryScreen](../src/features/admin/screens/BuilderEntryScreen.tsx) загружает код редактора при открытии маршрута. До готовности модуля и проверки сессии видны шапка и индикатор «Проверяем доступ». При ошибке загрузки модуля или через 15 секунд общая граница ошибок предлагает повторить попытку или вернуться на главную.
+- [Ограничение начального чтения](../src/features/admin/api/waitForBuilderRead.ts) даёт по 7 секунд на восстановление сессии и на первоначальное чтение опубликованного билда для редактирования. Поздний результат игнорируется. После тайм-аута сессии права не выдаются, после тайм-аута чтения документа доступна повторная попытка. Записи, черновики и публикации этот таймер не прерывает.
 - [src/features/admin/screens/DivinityBranchBuilderScreen.tsx](../src/features/admin/screens/DivinityBranchBuilderScreen.tsx) — экран, сборка секций
 - [src/features/admin/hooks/useDivinityBranchBuilderController.ts](../src/features/admin/hooks/useDivinityBranchBuilderController.ts) — application-controller auth, entity loads, validation, revisions, server commands и stale-response lifecycle
 - [src/features/admin/components/BuilderActions.tsx](../src/features/admin/components/BuilderActions.tsx) — доступные действия server draft/publication lifecycle
@@ -47,7 +49,8 @@
 - [src/shared/ui/AppImage.tsx](../src/shared/ui/AppImage.tsx) — общий фиксированный loading/error-контейнер URL-изображения
 - [src/shared/ui/PixelIconLoader.tsx](../src/shared/ui/PixelIconLoader.tsx) — локальная пиксельная анимация «Тетрис-ряд» для иконок
 - [src/shared/ui/useImageLoadingTransition.ts](../src/shared/ui/useImageLoadingTransition.ts) — anti-flicker, завершение движения, error и reduced-motion состояния
-- [src/shared/ui/ScreenLoader.tsx](../src/shared/ui/ScreenLoader.tsx) — общий полноэкранный и встроенный loader
+- [src/shared/ui/ScreenLoader.tsx](../src/shared/ui/ScreenLoader.tsx) — общий полноэкранный и встроенный loader с CSS-анимацией на вебе до загрузки JavaScript
+- [src/shared/ui/useNearViewport.ts](../src/shared/ui/useNearViewport.ts) — отложенная загрузка изображений при прокрутке с телефона
 - [src/features/admin/hooks/useDivinityBranchBuilder.ts](../src/features/admin/hooks/useDivinityBranchBuilder.ts) — состояние и сборка payload
 - [src/features/admin/model/builderEditorReducer.ts](../src/features/admin/model/builderEditorReducer.ts) — чистые переходы редактируемого draft
 - [src/features/admin/model/asyncRequestIdentity.ts](../src/features/admin/model/asyncRequestIdentity.ts) — generation identity, атомарные channel-latches и единый controller асинхронных операций screen
@@ -384,6 +387,8 @@ type DivinityBranchBuilderExport = DivinityBranchBuildExport & {
 Новые секции этого экрана дописываются сюда и не получают отдельный постоянный spec.
 
 ## Authentication And Backend Boundary
+
+При `EXPO_PUBLIC_SERVER_ENABLED=false` общий адаптер Supabase возвращает `null` до создания клиента. Билдер не восстанавливает серверную сессию и не отправляет запросов входа, чтения или записи. Действия, требующие клиента, сообщают об отсутствии конфигурации. Публичный локальный снимок не предоставляет административного доступа и не заменяет серверные черновики.
 
 Административная сессия признаётся только для Supabase-пользователя, у которого `app_metadata.role === "admin"`. Стабильный контракт сессии содержит `id`, `email` и литеральную роль `admin`. Обычная authenticated-сессия не открывает билдер и не даёт доступ к server draft/published данным. Если password login успешен, но admin claim отсутствует, клиент через публичный `signOut({ scope: "local" })` пытается удалить созданную локальную сессию и независимо от результата показывает `Недостаточно прав администратора.`; восстановленная non-admin сессия считается отсутствующей административной сессией. `auth-js` не предоставляет публичного force-clear API: при ошибке local sign-out клиент всё равно не создаёт `AdminSession`, а RLS не допускает non-admin JWT к защищённым данным.
 

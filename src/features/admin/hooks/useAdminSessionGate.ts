@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { AdminSession } from "@/features/auth";
+import { waitForBuilderRead } from "../api/waitForBuilderRead";
 import { AsyncRequestIdentity } from "../model/asyncRequestIdentity";
 
 export function useAdminSessionGate<TClient>(params: {
@@ -24,7 +25,7 @@ export function useAdminSessionGate<TClient>(params: {
     }
 
     const requestId = requestIdentity.current.begin();
-    void params.restore(client)
+    void waitForBuilderRead(params.restore(client))
       .then((restoredSession) => {
         if (!requestIdentity.current.isCurrent(requestId)) return;
         setSession(restoredSession);

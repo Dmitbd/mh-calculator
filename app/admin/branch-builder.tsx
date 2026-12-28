@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 
-import { DivinityBranchBuilderScreen } from "../../src/features/admin/screens/DivinityBranchBuilderScreen";
+import { BuilderEntryScreen } from "../../src/features/admin/screens/BuilderEntryScreen";
 
 export default function BranchBuilderRoute() {
   const params = useLocalSearchParams<{
@@ -10,7 +10,7 @@ export default function BranchBuilderRoute() {
   const mode = readParam(params.mode) === "edit" ? "edit" : "create";
 
   return (
-    <DivinityBranchBuilderScreen
+    <BuilderEntryScreen
       initialHeroId={readParam(params.heroId)}
       initialMode={mode}
     />

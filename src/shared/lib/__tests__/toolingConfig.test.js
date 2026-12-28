@@ -68,6 +68,7 @@ describe("reproducible project tooling", () => {
   test("keeps the Metro toolchain on the audited compatible patch", () => {
     const packageJson = JSON.parse(read("package.json"));
     const lockPackages = JSON.parse(read("package-lock.json")).packages;
+    const auditedVersion = "0.84.6";
     const metroPackages = [
       "metro",
       "metro-babel-transformer",
@@ -87,8 +88,8 @@ describe("reproducible project tooling", () => {
     ];
 
     for (const packageName of metroPackages) {
-      expect(packageJson.overrides[packageName]).toBe("0.84.5");
-      expect(lockPackages[`node_modules/${packageName}`].version).toBe("0.84.5");
+      expect(packageJson.overrides[packageName]).toBe(auditedVersion);
+      expect(lockPackages[`node_modules/${packageName}`].version).toBe(auditedVersion);
     }
     expect(lockPackages["node_modules/image-size"]).toBeUndefined();
   });
@@ -109,10 +110,8 @@ describe("reproducible project tooling", () => {
     expect(scripts.verify).toContain("npm run docs:check");
     expect(scripts.verify).toContain("npm run test:ci");
     expect(scripts.verify).toContain("npm run typecheck");
-    expect(scripts.verify).toContain("npm run export:web:clean");
+    expect(scripts.verify).toContain("npm run export:web:clean && npm run budget:web");
     expect(scripts.verify).not.toMatch(/npm (ci|install)/);
-    expect(scripts["export:web:clean"]).toMatch(/rmSync\(['"]dist['"]/);
-    expect(scripts["export:web:clean"]).toContain("npm run export:web");
   });
 
   test("keeps the unused-code gate limited to production TypeScript", () => {
@@ -429,20 +428,19 @@ describe("reproducible project tooling", () => {
     });
   });
 
-  test("keeps web exports independent from developer dotenv files", () => {
+  test("routes each web export through the matching portable runner mode", () => {
     const scripts = JSON.parse(read("package.json")).scripts;
 
-    expect(scripts["export:web"]).toMatch(
-      /^EXPO_NO_DOTENV=1 expo export --platform web --clear$/,
-    );
-    expect(scripts["e2e:prepare"]).toMatch(
-      /&& EXPO_NO_DOTENV=1 EXPO_PUBLIC_SUPABASE_URL=/,
-    );
-    expect(scripts["e2e:prepare"]).toContain(
-      "EXPO_PUBLIC_SUPABASE_URL=https://e2e.invalid",
-    );
-    expect(scripts["e2e:prepare"]).toContain(
-      "EXPO_PUBLIC_SUPABASE_ANON_KEY=e2e-public-anon-key",
-    );
+    // scripts/__tests__/export-web.test.js checks cleanup, CLI arguments and
+    // environment isolation for these modes without relying on shell syntax.
+    expect(scripts).toMatchObject({
+      "export:web": "node scripts/export-web.cjs web",
+      "export:web:clean": "node scripts/export-web.cjs clean",
+      "e2e:prepare": "node scripts/export-web.cjs e2e",
+      "e2e:budget": "node scripts/check-web-bundle-budget.cjs dist-e2e",
+    });
+    for (const command of ["e2e", "e2e:mobile"]) {
+      expect(scripts[command]).toMatch(/^npm run e2e:prepare && npm run e2e:budget && /);
+    }
   });
 });

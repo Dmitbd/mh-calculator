@@ -14,6 +14,7 @@ import { ScreenLoader } from "@/shared/ui/ScreenLoader";
 import { StatusToast } from "@/shared/ui/StatusToast";
 
 import { AdminAuthPanel } from "../components/AdminAuthPanel";
+import { BuilderAccessLoader } from "../components/BuilderAccessLoader";
 import { BranchGridSection } from "../components/branch-builder/BranchGridSection";
 import { BuildTargetSection } from "../components/branch-builder/BuildTargetSection";
 import { EquipmentBuilderSection } from "../components/branch-builder/EquipmentBuilderSection";
@@ -92,19 +93,7 @@ export function DivinityBranchBuilderScreen(
     };
 
   if (!auth.isChecked) {
-    return (
-      <View style={styles.screen}>
-        <ScreenHeader title="Builder" fallbackHref="/" />
-        <View
-          style={[
-            styles.initialLoader,
-            { paddingTop: SCREEN_HEADER_HEIGHT + top + 10 },
-          ]}
-        >
-          <ScreenLoader label="Проверяем доступ" />
-        </View>
-      </View>
-    );
+    return <BuilderAccessLoader />;
   }
 
   return (
@@ -335,9 +324,6 @@ const styles = StyleSheet.create({
     color: "#e8d7b5",
     fontSize: 13,
     fontWeight: "700",
-  },
-  initialLoader: {
-    flex: 1,
   },
   divinitySkillErrors: {
     width: "100%",

@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { summonRivalryResourceCatalog } from "@/features/game-data/summon-rivalry";
 
 import type { SummonCashback as SummonCashbackValue } from "../model/types";
+import { calculatorColors, calculatorStyles } from "@/shared/ui/calculatorStyles";
 import { SummonResourceIcon } from "./SummonResourceIcon";
 
 type SummonCashbackProps = {
@@ -30,8 +31,8 @@ export function SummonCashback({ cashback }: SummonCashbackProps) {
   ];
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.title}>Кешбэк</Text>
+    <View style={calculatorStyles.card}>
+      <Text style={calculatorStyles.title}>Кешбэк</Text>
       <Text style={styles.description}>Ресурсы из открытых сундуков</Text>
       <View style={styles.grid}>
         {resources.map(({ resource, value }) => (
@@ -54,22 +55,8 @@ export function SummonCashback({ cashback }: SummonCashbackProps) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    width: "100%",
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: "#734227",
-    backgroundColor: "#2a160e",
-    padding: 20,
-    gap: 10,
-  },
-  title: {
-    color: "#fff3d1",
-    fontSize: 22,
-    fontWeight: "800",
-  },
   description: {
-    color: "#bea17b",
+    color: calculatorColors.muted,
     fontSize: 13,
   },
   grid: {
@@ -82,7 +69,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     borderRadius: 16,
-    backgroundColor: "#3b2114",
+    backgroundColor: calculatorColors.inset,
     padding: 12,
     gap: 7,
   },
@@ -95,7 +82,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   value: {
-    color: "#f0c36a",
+    color: calculatorColors.accent,
     fontSize: 24,
     fontWeight: "800",
   },

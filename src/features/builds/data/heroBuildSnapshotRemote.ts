@@ -13,7 +13,7 @@ import {
 export const HERO_BUILD_SNAPSHOT_OUTER_BYTES = 4 * 1024 * 1024;
 export const HERO_BUILD_SNAPSHOT_INNER_BYTES = 1_572_864;
 const MAX_REMOTE_HERO_BUILDS = 1_000;
-export const HERO_BUILD_SNAPSHOT_TIMEOUT_MS = 8_000;
+export const HERO_BUILD_SNAPSHOT_TIMEOUT_MS = 7_000;
 
 type SnapshotResponse = {
   body?: ReadableStream<Uint8Array> | null;

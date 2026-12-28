@@ -2,11 +2,11 @@ import { router } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CalculatorCheckbox } from "@/shared/ui/CalculatorCheckbox";
 import { InstructionButton } from "@/shared/ui/InstructionButton";
 import { ScreenHeader, SCREEN_HEADER_HEIGHT } from "@/shared/ui/ScreenHeader";
 
 import { SummonCashback } from "../components/SummonCashback";
-import { SummonCashbackToggle } from "../components/SummonCashbackToggle";
 import { SummonDiamondExchange } from "../components/SummonDiamondExchange";
 import { SummonOwnedResources } from "../components/SummonOwnedResources";
 import { SummonRewardTrack } from "../components/SummonRewardTrack";
@@ -111,7 +111,7 @@ export default function SummonRivalryScreen() {
               void incrementPurchase("purchasedFateCrystals");
             }}
           />
-          <SummonCashbackToggle
+          <CalculatorCheckbox label="Учитывать кешбэк"
             checked={input.includeCashback}
             onChange={(checked) => {
               void setIncludeCashback(checked);

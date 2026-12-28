@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   snapshot-pr:
+    if: vars.EXPO_PUBLIC_SERVER_ENABLED != 'false' && vars.EXPO_PUBLIC_SERVER_ENABLED != 'off' && vars.EXPO_PUBLIC_SERVER_ENABLED != '0'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main
@@ -37,6 +38,7 @@ jobs:
 
       - name: Export and verify snapshot
         env:
+          EXPO_PUBLIC_SERVER_ENABLED: ${{ vars.EXPO_PUBLIC_SERVER_ENABLED }}
           SUPABASE_ANON_KEY: ${{ secrets.SNAPSHOT_SUPABASE_ANON_KEY }}
           SUPABASE_URL: ${{ secrets.SNAPSHOT_SUPABASE_URL }}
         run: |

@@ -9,7 +9,6 @@ const mockRouter = {
   push: jest.fn(),
 };
 const mockGetSupabaseClient = jest.fn<unknown, []>(() => null);
-const mockUseCriticalImagePreload = jest.fn(() => true);
 const mockLoadDataBootstrap = jest.fn();
 const mockLoadAndCacheRemoteHeroBuildSnapshot = jest.fn();
 const mockLoadHeroBuildSnapshotFallback = jest.fn();
@@ -39,14 +38,18 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("expo-router", () => ({
   __esModule: true,
-  router: mockRouter,
+  get router() { return mockRouter; },
+}));
+
+jest.mock("@/shared/lib/supabaseConfig", () => ({
+  ...jest.requireActual("@/shared/lib/supabaseConfig"),
+  readSupabaseConfig: () => mockGetSupabaseClient(),
 }));
 
 jest.mock("@/features/builds", () => {
   const actual = jest.requireActual("@/features/builds");
   return {
     ...actual,
-    getHeroBuildSupabaseClient: () => mockGetSupabaseClient(),
     loadDataBootstrap: (...args: unknown[]) => mockLoadDataBootstrap(...args),
     loadAndCacheRemoteHeroBuildSnapshot: (...args: unknown[]) =>
       mockLoadAndCacheRemoteHeroBuildSnapshot(...args),
@@ -56,10 +59,6 @@ jest.mock("@/features/builds", () => {
         : mockLoadHeroBuildSnapshotFallback(...args),
   };
 });
-
-jest.mock("@/shared/lib/imagePreload", () => ({
-  useCriticalImagePreload: () => mockUseCriticalImagePreload(),
-}));
 
 jest.mock("@/features/heroes/model/sourceSelection", () => {
   const actual = jest.requireActual("@/features/heroes/model/sourceSelection");
@@ -89,7 +88,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { heroes, heroesWithBuilds } from "@/features/game-data/heroes/heroBuilds";
 import {
-  createInitialHeroCatalogState,
   HeroSelectScreen,
 } from "@/features/heroes/screens/HeroSelectScreen";
 import { HERO_BUILD_SNAPSHOT_STORAGE_TIMEOUT_MS } from "@/features/builds/storage/heroBuildSnapshotStorage";
@@ -123,7 +121,6 @@ describe("HeroSelectScreen", () => {
     mockAcceptResourceTransition.mockClear();
     mockRejectBootstrapTransition.mockClear();
     mockRejectResourceTransition.mockClear();
-    mockUseCriticalImagePreload.mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -131,11 +128,7 @@ describe("HeroSelectScreen", () => {
     jest.restoreAllMocks();
   });
 
-  test("uses a loader-only state for both static render and initial hydration", async () => {
-    expect(
-      createInitialHeroCatalogState().selection.resources.heroBuilds.source,
-    ).toBe("checking");
-
+  test("keeps the existing local catalog when credentials are missing", async () => {
     const diagnostic = jest.spyOn(console, "info");
     render(<HeroSelectScreen />);
 
@@ -149,20 +142,14 @@ describe("HeroSelectScreen", () => {
     });
   });
 
-  test("waits for initial critical images before showing fallback cards", () => {
-    mockUseCriticalImagePreload.mockReturnValue(false);
+  test("opens a fallback card without waiting for image events", () => {
+    render(<HeroSelectScreen />);
 
-    const view = render(<HeroSelectScreen />);
-
-    expect(
-      screen.getByRole("progressbar", { name: "Подготавливаем иконки" }),
-    ).toBeTruthy();
-    expect(screen.queryByText("Бастет")).toBeNull();
-
-    mockUseCriticalImagePreload.mockReturnValue(true);
-    view.rerender(<HeroSelectScreen />);
-
-    expect(screen.getByText("Бастет")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    fireEvent.press(screen.getByText("Бастет"));
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: "/heroes/[heroId]", params: { heroId: "bastet" },
+    });
   });
 
   test("does not show heroes from master catalog without builds", () => {
@@ -251,6 +238,100 @@ describe("HeroSelectScreen", () => {
     expect(mockLoadAndCacheRemoteHeroBuildSnapshot).toHaveBeenCalledTimes(1);
   });
 
+  test("keeps filters usable while waiting, then shows success for exactly 1.5s", async () => {
+    jest.useFakeTimers();
+    let resolveSnapshot!: (value: ReturnType<typeof remoteSnapshot>) => void;
+    mockGetSupabaseClient.mockReturnValue({});
+    mockLoadAndCacheRemoteHeroBuildSnapshot.mockReturnValue(new Promise((resolve) => {
+      resolveSnapshot = resolve;
+    }));
+    render(<HeroSelectScreen />);
+
+    await act(async () => jest.advanceTimersByTimeAsync(399));
+    expect(screen.queryByLabelText("Поиск героя")).toBeNull();
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(screen.getByText("Загружаем данные с сервера…")).toBeTruthy();
+    expect(screen.getByText("Бастет")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    fireEvent.changeText(screen.getByLabelText("Поиск героя"), "зевс");
+    expect(screen.queryByText("Бастет")).toBeNull();
+
+    await act(async () => resolveSnapshot(remoteSnapshot(["zeus", "bastet"])));
+    expect(screen.getByText("Зевс")).toBeTruthy();
+    expect(screen.queryByText("Бастет")).toBeNull();
+    expect(screen.queryByText("Загружаем данные с сервера…")).toBeNull();
+    await act(async () => jest.advanceTimersByTimeAsync(1499));
+    expect(screen.getByText("Данные загружены с сервера.")).toBeTruthy();
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("late storage completion cannot overwrite a confirmed remote catalog", async () => {
+    jest.useFakeTimers();
+    let release!: () => void;
+    let finishLocal!: (source: ReturnType<typeof remoteSnapshot>) => void;
+    mockLoadHeroBuildSnapshotFallback.mockImplementation((publish) => {
+      publish(remoteSnapshot(["bastet"]));
+      return new Promise((resolve) => { finishLocal = resolve; });
+    });
+    mockGetSupabaseClient.mockReturnValue({});
+    mockLoadDataBootstrap.mockReturnValue(new Promise((resolve) => {
+      release = () => resolve(remoteBootstrap);
+    }));
+    mockLoadAndCacheRemoteHeroBuildSnapshot.mockResolvedValue(remoteSnapshot(["zeus"]));
+    render(<HeroSelectScreen />);
+    await act(async () => jest.advanceTimersByTimeAsync(400));
+    expect(screen.getByText("Бастет")).toBeTruthy();
+    await act(async () => release());
+    await act(async () => finishLocal(remoteSnapshot(["morana"])));
+    expect(screen.getByText("Зевс")).toBeTruthy();
+    expect(screen.queryByText("Морана")).toBeNull();
+  });
+
+  test("a failed retry keeps pending storage and never replays an older bundled preview", async () => {
+    let finishLocal!: (source: ReturnType<typeof remoteSnapshot>) => void;
+    mockLoadHeroBuildSnapshotFallback.mockImplementation((publish) => {
+      publish(remoteSnapshot(["bastet"]));
+      return new Promise((resolve) => { finishLocal = resolve; });
+    });
+    mockGetSupabaseClient.mockReturnValue({});
+    mockLoadDataBootstrap.mockResolvedValue({
+      source: "fallback",
+      manifest: null,
+      reason: "network",
+    });
+    render(<HeroSelectScreen />);
+    const retry = await screen.findByText("Повторить");
+    expect(screen.getByText("Бастет")).toBeTruthy();
+
+    await act(async () => { fireEvent.press(retry); });
+    expect(mockLoadDataBootstrap).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Повторить")).toBeTruthy();
+    await act(async () => finishLocal(remoteSnapshot(["morana"])));
+    expect(screen.getByText("Морана")).toBeTruthy();
+    expect(screen.queryByText("Бастет")).toBeNull();
+
+    await act(async () => { fireEvent.press(screen.getByText("Повторить")); });
+    expect(mockLoadHeroBuildSnapshotFallback).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Морана")).toBeTruthy();
+    expect(screen.queryByText("Бастет")).toBeNull();
+  });
+
+  test("off bypasses all requests and shows the complete bundled snapshot and a brief alert", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(require("@/shared/lib/supabaseConfig"), "isServerEnabled").mockReturnValue(false);
+    mockUseActualHeroBuildSnapshotFallback = true;
+    jest.spyOn(AsyncStorage, "getAllKeys").mockReturnValue(new Promise(() => undefined));
+    render(<HeroSelectScreen />);
+    expect(screen.getByText("Пандора")).toBeTruthy();
+    expect(screen.getByText("Используются локальные данные.")).toBeTruthy();
+    expect(screen.queryByText("Повторить")).toBeNull();
+    expect(mockLoadDataBootstrap).not.toHaveBeenCalled();
+    expect(mockLoadAndCacheRemoteHeroBuildSnapshot).not.toHaveBeenCalled();
+    await act(async () => jest.advanceTimersByTimeAsync(1500));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   test("uses only bundled hero builds when bootstrap selects fallback", async () => {
     const diagnostic = jest.spyOn(console, "info").mockImplementation();
     mockGetSupabaseClient.mockReturnValue({});
@@ -262,7 +343,7 @@ describe("HeroSelectScreen", () => {
 
     render(<HeroSelectScreen />);
 
-    expect(await screen.findByText("Показаны локальные билды.")).toBeTruthy();
+    expect(await screen.findByText("Используются локальные данные.")).toBeTruthy();
     expect(screen.getByText("Бастет")).toBeTruthy();
     expect(mockLoadAndCacheRemoteHeroBuildSnapshot).not.toHaveBeenCalled();
     expect(mockRejectBootstrapTransition).toHaveBeenCalledWith(
@@ -392,14 +473,14 @@ describe("HeroSelectScreen", () => {
 
     render(<HeroSelectScreen />);
 
-    expect(await screen.findByText("Показаны локальные билды.")).toBeTruthy();
+    expect(await screen.findByText("Используются локальные данные.")).toBeTruthy();
     expect(screen.getByText("Бастет")).toBeTruthy();
 
     fireEvent.press(screen.getByText("Повторить"));
 
     expect(screen.getByText("Бастет")).toBeTruthy();
     expect(
-      screen.getByRole("progressbar", { name: "Обновляем список билдов" }),
+      screen.getByText("Загружаем данные с сервера…"),
     ).toBeTruthy();
 
     await act(async () => {
@@ -408,7 +489,7 @@ describe("HeroSelectScreen", () => {
 
     expect(await screen.findByText(remoteOnlyHero!.name.ru)).toBeTruthy();
     expect(screen.queryByText("Бастет")).toBeNull();
-    expect(screen.queryByText("Показаны локальные билды.")).toBeNull();
+    expect(screen.queryByText("Используются локальные данные.")).toBeNull();
   });
 
   test("does not update state after an initial request resolves post-unmount", async () => {
@@ -435,7 +516,7 @@ describe("HeroSelectScreen", () => {
 
     render(<HeroSelectScreen />);
 
-    expect(await screen.findByText("Показаны локальные билды.")).toBeTruthy();
+    expect(await screen.findByText("Используются локальные данные.")).toBeTruthy();
     expect(screen.getByText("Бастет")).toBeTruthy();
 
     fireEvent.press(screen.getByText("Повторить"));

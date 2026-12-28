@@ -1,17 +1,21 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-type SummonCashbackToggleProps = {
+import { calculatorColors } from "./calculatorStyles";
+
+type CalculatorCheckboxProps = {
+  label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 };
 
-export function SummonCashbackToggle({
+export function CalculatorCheckbox({
+  label,
   checked,
   onChange,
-}: SummonCashbackToggleProps) {
+}: CalculatorCheckboxProps) {
   return (
     <Pressable
-      accessibilityLabel="Учитывать кешбэк"
+      accessibilityLabel={label}
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       onPress={() => onChange(!checked)}
@@ -20,7 +24,7 @@ export function SummonCashbackToggle({
       <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
         {checked ? <Text style={styles.checkmark}>✓</Text> : null}
       </View>
-      <Text style={styles.label}>Учитывать кешбэк</Text>
+      <Text style={styles.label}>{label}</Text>
     </Pressable>
   );
 }
@@ -33,13 +37,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#734227",
-    backgroundColor: "#2a160e",
+    borderColor: calculatorColors.border,
+    backgroundColor: calculatorColors.surface,
     paddingVertical: 12,
     paddingHorizontal: 16,
     gap: 12,
   },
-  pressed: { opacity: 0.8 },
+  pressed: {
+    opacity: 0.8,
+  },
   checkbox: {
     width: 22,
     height: 22,
@@ -62,7 +68,7 @@ const styles = StyleSheet.create({
   },
   label: {
     flexShrink: 1,
-    color: "#f4ddb0",
+    color: calculatorColors.label,
     fontSize: 15,
     fontWeight: "700",
   },
