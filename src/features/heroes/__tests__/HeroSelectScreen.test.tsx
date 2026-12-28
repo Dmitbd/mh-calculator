@@ -38,7 +38,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("expo-router", () => ({
   __esModule: true,
-  router: mockRouter,
+  get router() { return mockRouter; },
 }));
 
 jest.mock("@/shared/lib/supabaseConfig", () => ({

@@ -35,6 +35,8 @@
 
 Логика билдера дерева распределена так:
 - [app/admin/branch-builder.tsx](../app/admin/branch-builder.tsx) — маршрут
+- [BuilderEntryScreen](../src/features/admin/screens/BuilderEntryScreen.tsx) загружает код редактора при открытии маршрута. До готовности модуля и проверки сессии видны шапка и индикатор «Проверяем доступ». При ошибке загрузки модуля или через 15 секунд общая граница ошибок предлагает повторить попытку или вернуться на главную.
+- [Ограничение начального чтения](../src/features/admin/api/waitForBuilderRead.ts) даёт по 7 секунд на восстановление сессии и на первоначальное чтение опубликованного билда для редактирования. Поздний результат игнорируется. После тайм-аута сессии права не выдаются, после тайм-аута чтения документа доступна повторная попытка. Записи, черновики и публикации этот таймер не прерывает.
 - [src/features/admin/screens/DivinityBranchBuilderScreen.tsx](../src/features/admin/screens/DivinityBranchBuilderScreen.tsx) — экран, сборка секций
 - [src/features/admin/hooks/useDivinityBranchBuilderController.ts](../src/features/admin/hooks/useDivinityBranchBuilderController.ts) — application-controller auth, entity loads, validation, revisions, server commands и stale-response lifecycle
 - [src/features/admin/components/BuilderActions.tsx](../src/features/admin/components/BuilderActions.tsx) — доступные действия server draft/publication lifecycle

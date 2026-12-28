@@ -11,6 +11,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { HeroBuildSetRepositoryError, type HeroBuildSetRecord, type HeroBuildSetStatusIds } from "@/features/builds";
 import type { HeroBuildSet } from "@/features/builds";
+import { BuilderEntryScreen } from "../screens/BuilderEntryScreen";
 
 import {
   ADMIN_SESSION,
@@ -40,6 +41,16 @@ import {
 
 describe("DivinityBranchBuilderScreen: auth-load", () => {
   installBuilderScreenTestLifecycle();
+
+  it("opens the deferred route with the access loader and checks the session before editing", async () => {
+    mockGetSupabaseClient.mockReturnValue({ auth: {} });
+    mockGetCurrentAdminSession.mockResolvedValue(null);
+    render(<BuilderEntryScreen initialMode="edit" initialHeroId="bastet" />);
+    expect(screen.getByRole("progressbar", { name: "Проверяем доступ" })).toBeTruthy();
+    expect(await screen.findByPlaceholderText("Email")).toBeTruthy();
+    expect(mockGetCurrentAdminSession).toHaveBeenCalledTimes(1);
+    expect(mockLoadPublishedHeroBuildSet).not.toHaveBeenCalled();
+  });
   it("gates the first authenticated hero catalog render behind loading", () => {
     mockGetSupabaseClient.mockReturnValue({ from: jest.fn() });
     mockFetchHeroBuildSetStatusIds.mockReturnValue(

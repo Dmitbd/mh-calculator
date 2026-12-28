@@ -49,6 +49,7 @@
 ### Билдер билдов
 
 - Маршруты: `/admin/branch-builder`.
+- Открытие: [модуль редактора](../src/features/admin/screens/BuilderEntryScreen.tsx) подгружается только при переходе в Builder. Сбой загрузки обрабатывает общая граница ошибок.
 - Каноничность: `.html`-alias в `app` не поддерживается; одноимённый файл в static export — artifact канонического route.
 - Назначение: создание, сохранение вкладок в server draft, проверка, атомарная публикация и защищённое от случайного ухода обновление опубликованного комплекта единым dirty-only действием; файловый импорт/экспорт JSON не входит в пользовательский workflow. Route-level screen оставлен композицией UI и layout/scroll, а editor и application-controller изолируют auth/status, server commands, revisions, async-currentness и validation navigation.
 - Интерфейс: Builder использует единую шапку внутренних экранов, сохраняя перехват ухода при несохранённых изменениях.

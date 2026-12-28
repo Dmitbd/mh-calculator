@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   snapshot-pr:
+    if: vars.EXPO_PUBLIC_SERVER_ENABLED != 'false' && vars.EXPO_PUBLIC_SERVER_ENABLED != 'off' && vars.EXPO_PUBLIC_SERVER_ENABLED != '0'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main

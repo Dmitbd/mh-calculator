@@ -92,6 +92,8 @@
 
 ## Catalog Availability And Loading
 
+При `EXPO_PUBLIC_SERVER_ENABLED=false`, `off` или `0` в окружении процесса команда `npm run snapshot:hero-builds` пропускает сетевую синхронизацию, сохраняя текущие файлы. Одноимённая переменная репозитория GitHub отключает задание обновления снимка. Локальный `.env.local` используется Expo при разработке и не меняет расписание GitHub.
+
 Каталог и просмотр используют один [useHeroBuildSource](../src/features/heroes/hooks/useHeroBuildSource.ts) и одну машину выбора источника. `checking` означает, что контент ещё не принят. `fallback` и `remote` обозначают текущий снимок, а независимый `isRefreshing` разрешает обновлять его в фоне. При статическом рендеринге и первой гидратации разметка одинакова. Чтение данных начинается в клиентском эффекте.
 
 1. В настроенной сборке GET к Supabase Edge Function `/bootstrap` проверяет `status: "ok"`, совместимость `schemaVersion: 1`, ограниченный `contentVersion`, стабильный серверный `contentUpdatedAt` и до 16 ресурсов с обязательными `heroBuilds.version` и SHA-256 etag. Тайм-аут составляет 5 секунд.

@@ -59,6 +59,7 @@ import {
   type AdminSession,
 } from "@/features/auth";
 import { hasCreatePublicationConflict } from "../model/publicationRules";
+import { waitForBuilderRead } from "../api/waitForBuilderRead";
 import {
   BuilderRevisionStore,
   runBuilderDraftCommand,
@@ -409,7 +410,7 @@ export function useDivinityBranchBuilderController({
       return;
     }
 
-    void fetchPublishedHeroBuildSetRecord(client, initialHeroId)
+    void waitForBuilderRead(fetchPublishedHeroBuildSetRecord(client, initialHeroId))
       .then((record) => {
         if (!isCurrentRequest()) {
           return;

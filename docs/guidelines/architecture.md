@@ -13,6 +13,7 @@ Production import boundaries are enforced by `npm run architecture:check`. An in
 - Feature folders MUST NOT create empty directories only to satisfy the ownership list.
 - `src/features/heroes/hooks/` coordinates source selection for the catalog and detail screens. Hooks use the public `@/features/builds` transport, keep transitions under `heroes/model` and MUST NOT import hero screens, hero presentation components or shared UI. The `hero-source-hooks-cannot-import-presentation` check enforces these edges.
 - `src/features/auth/` MUST own the reusable administrative session/claim contract; consumers use only its public `index.ts` API.
+- `admin/screens/BuilderEntryScreen` loads the editor module on navigation. The route passes parsed parameters. Session, draft and publishing state remain in the editor controller, separate from module loading.
 - `src/features/builds/` MUST contain reusable build presentation components and build UI types shared by admin and user-facing build screens.
 - `src/features/builds/data/` MUST own the public hero-build bootstrap/snapshot transport, generated published-build fallback, typed database schema and build-specific Supabase client adapter.
 - `src/features/hero-popularity/` owns its route content, calculations, and anonymized aggregate snapshot. Route navigation loads the snapshot with the feature content.
@@ -85,6 +86,7 @@ Production import boundaries are enforced by `npm run architecture:check`. An in
 - Shared code MUST NOT know about heroes, divinity, builds, admin, or other game-specific domains.
 - Shared diagnostics MUST remain a bounded string transport; feature-owned wrappers define event names and allowlisted attributes.
 - Shared UI MUST accept generic props and MUST NOT import feature-owned types unless those types have moved to a neutral owner.
+- `src/shared/ui/calculatorStyles.ts` owns the matching card, input, field and color values shared by Antiques and Summon. `CalculatorCheckbox` is a controlled, labelled checkbox. The calling feature owns labels, values, callbacks and any differing layout. Reuse an existing style only when its typography and geometry match.
 - Shared libraries SHOULD prefer framework-neutral helpers unless React Native behavior is the explicit responsibility.
 - The shared `useCalculatorPersistence` hook serializes independent per-screen writes and reports failure for Antiques, Summon and Weekly Rivalry. Each feature owns hydration, storage keys, input validation, reset payloads and calculations. Divinity recovery and talent selection use their own completion rules.
 - Shared infrastructure MAY expose a generic typed factory, but a feature-specific database type and configured adapter MUST stay with that feature owner.

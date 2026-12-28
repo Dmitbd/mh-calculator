@@ -31,7 +31,8 @@ it("isolates browser tests even when the local environment disables the server",
       EXPO_PUBLIC_SUPABASE_URL: "https://e2e.invalid",
       EXPO_PUBLIC_SUPABASE_ANON_KEY: "e2e-public-anon-key",
     });
-    expect(process.env.EXPO_PUBLIC_SERVER_ENABLED).toBe("false");
+    // Expo replaces literal process.env.EXPO_PUBLIC_* expressions during transforms.
+    expect(process.env).toMatchObject({ EXPO_PUBLIC_SERVER_ENABLED: "false" });
   } finally {
     process.env = previous;
   }
