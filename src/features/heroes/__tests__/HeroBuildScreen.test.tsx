@@ -492,9 +492,11 @@ describe("HeroBuildScreen", () => {
     );
     expect(await screen.findByText("Axe of Pangu")).toBeTruthy();
 
-    view.rerender(
-      <HeroBuildScreen heroId="morana" initialAdminSession={null} />,
-    );
+    await act(async () => {
+      view.rerender(
+        <HeroBuildScreen heroId="morana" initialAdminSession={null} />,
+      );
+    });
 
     expect(screen.getByText("Морана")).toBeTruthy();
     expect(screen.queryByText("Axe of Pangu")).toBeNull();
